@@ -66,7 +66,7 @@ test('lows below 50°F land on the cold list, coldest first, with the day they b
   assert.match(meteoCalls[0], /daily=temperature_2m_max,temperature_2m_min/);
 });
 
-test('a low just under the line reads below it; a desert can be hot and cold at once', async () => {
+test('a low just under the line reads below it; a hot destination never gets a heat pack', async () => {
   weather = {
     20001: { max: [70, 71, 72, 70, 69], min: [49.9, 52, 53, 54, 55] },
     20002: { max: [95.4, 97, 92, 90, 91], min: [48, 46, 47, 49, 50] },
@@ -77,7 +77,8 @@ test('a low just under the line reads below it; a desert can be hot and cold at 
   assert.ok(dee.minTemp < COLD_BELOW_F);
   assert.deepEqual(r.hot.map((h) => [h.buyer, h.maxTemp]), [['Eve', 97]]);
   assert.ok(r.hot[0].maxTemp >= HOT_AT_F);
-  assert.ok(r.cold.some((c) => c.buyer === 'Eve' && c.minTemp === 46));
+  // Eve's nights drop to 46°F, but her days hit 97°F — insulation only.
+  assert.ok(!r.cold.some((c) => c.buyer === 'Eve'));
 });
 
 test('a gap in the lows keeps the low day aligned; a forecast without lows is unchecked', async () => {

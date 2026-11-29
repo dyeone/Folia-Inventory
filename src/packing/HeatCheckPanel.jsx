@@ -63,8 +63,9 @@ function RecipientRow({ r, temp, tempClass, tempTitle, dayText, border, hover, s
 //          message them about delaying or accepting the heat risk.
 //   Cold — lows below 50°F: those boxes need a heat pack + insulation; box
 //          codes copyable for the packers.
-// Weather comes from key-less client-side APIs (see heatCheck.js); only the
-// hot verdict is published to the packers (set-heat-flags).
+// Weather comes from key-less client-side APIs (see heatCheck.js); both
+// verdicts are published to the packers (set-heat-flags), which badge the
+// boxes "insulate" / "heat pack".
 export function HeatCheckPanel({ boxes, showToast }) {
   const [phase, setPhase] = useState('idle'); // idle | running | done
   const [result, setResult] = useState(null);
@@ -88,9 +89,11 @@ export function HeatCheckPanel({ boxes, showToast }) {
       // too — a re-check that found nothing hot must clear stale flags.
       const byBox = {};
       for (const h of r.hot) for (const id of h.boxIds || []) byBox[id] = h.maxTemp;
+      const coldByBox = {};
+      for (const c of r.cold) for (const id of c.boxIds || []) coldByBox[id] = c.minTemp;
       // A recipient that merely FAILED to check (rate-limited zip, failed
       // forecast chunk) must not lose a still-fresh flag from the previous
-      // scan — the wholesale replace would silently unflag a hot box.
+      // scan — the wholesale replace would silently unflag a hot/cold box.
       try {
         const failedIds = new Set(r.failed.flatMap(f => f.boxIds || []));
         if (failedIds.size) {
@@ -99,11 +102,14 @@ export function HeatCheckPanel({ boxes, showToast }) {
             for (const [id, t] of Object.entries(prev.heat.byBox || {})) {
               if (failedIds.has(id) && byBox[id] == null) byBox[id] = t;
             }
+            for (const [id, t] of Object.entries(prev.heat.coldByBox || {})) {
+              if (failedIds.has(id) && coldByBox[id] == null && byBox[id] == null) coldByBox[id] = t;
+            }
           }
         }
       } catch { /* carry-over is best-effort */ }
       try {
-        await api.setHeatFlags(byBox);
+        await api.setHeatFlags(byBox, coldByBox);
         setFlagged(true);
       } catch {
         setFlagged(false);

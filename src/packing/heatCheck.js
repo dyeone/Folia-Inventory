@@ -105,7 +105,10 @@ export const COLD_BELOW_F = 50;
 //          peakDay('YYYY-MM-DD') };
 //   cold = recipients whose 5-day low is below coldBelowF, coldest first,
 //          same shape with minTemp (rounded DOWN, so a listed low always
-//          reads below the line) + lowDay. A recipient can be in both.
+//          reads below the line) + lowDay. They get a heat pack, so a
+//          recipient whose HIGH also hits thresholdF stays off this list —
+//          a heat pack in a 90°F box cooks the plant; it's on the hot list
+//          (insulation) instead.
 //   failed = recipients whose zip couldn't be parsed/located/forecast.
 export async function scanRecipientHeat(boxes, thresholdF = HOT_AT_F, coldBelowF = COLD_BELOW_F) {
   const byRecipient = new Map();
@@ -153,7 +156,7 @@ export async function scanRecipientHeat(boxes, thresholdF = HOT_AT_F, coldBelowF
       hot.push({ ...r, place: info.place, maxTemp: Math.round(maxTemp), peakDay: fc.days[peakIdx] || null });
     }
     const minTemp = Math.min(...fc.lows);
-    if (minTemp < coldBelowF) {
+    if (minTemp < coldBelowF && maxTemp < thresholdF) {
       const lowIdx = fc.lows.indexOf(minTemp);
       cold.push({ ...r, place: info.place, minTemp: Math.floor(minTemp), lowDay: fc.lowDays[lowIdx] || null });
     }

@@ -448,12 +448,13 @@ export const api = {
     request('/shipments?action=box-notes').then(r => ({
       boxNotes: r.boxNotes || {},
       sweepResetAt: r.sweepResetAt ?? null,
-      heat: r.heat ?? null, // { checkedAt, byBox: {boxId: maxTempF} }
+      heat: r.heat ?? null, // { checkedAt, byBox: {boxId: maxTempF}, coldByBox: {boxId: minTempF} }
     })),
-  // Desk-side: stash the heat-check verdict so packer devices badge hot
-  // boxes ("extra insulation"). Replaces the previous stash wholesale.
-  setHeatFlags: (byBox) =>
-    request('/shipments', { method: 'POST', body: { action: 'set-heat-flags', byBox } }).then(r => r),
+  // Desk-side: stash the weather-check verdict so packer devices badge hot
+  // boxes ("extra insulation") and cold ones ("heat pack + insulation").
+  // Replaces the previous stash wholesale.
+  setHeatFlags: (byBox, coldByBox = {}) =>
+    request('/shipments', { method: 'POST', body: { action: 'set-heat-flags', byBox, coldByBox } }).then(r => r),
   // Desk-side: stamp a sweep reset — every packer device drops found-marks
   // older than the stamp on its next poll and starts the checklist over.
   resetHoldSweep: () =>

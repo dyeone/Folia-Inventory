@@ -665,36 +665,44 @@ async function boxNotes(req, res, brandId) {
     .in('id', [`sweep-reset:${brandId}`, `heat-check:${brandId}`]);
   const stash = stashErr ? {} : Object.fromEntries((stashRows || []).map(r => [r.id, r.data]));
   const sweepResetAt = stash[`sweep-reset:${brandId}`]?.resetAt ?? null;
-  const heat = stash[`heat-check:${brandId}`] ?? null; // { checkedAt, byBox }
+  const heat = stash[`heat-check:${brandId}`] ?? null; // { checkedAt, byBox, coldByBox }
   return res.status(200).json({ boxNotes: map, sweepResetAt, heat });
 }
 
-// POST /api/shipments  body: { action:'set-heat-flags', byBox: {boxId: maxTempF} }
-// Stash of the desk's latest heat-check verdict, so packer devices can badge
-// hot-destination boxes ("extra insulation") via the box-notes poll. Each
-// scan REPLACES the whole map — a re-check that finds fewer hot boxes clears
-// the rest — and the packer ignores stashes older than the client TTL
-// (src/packing/heatCheck.js HEAT_FLAG_TTL_MS), so stale flags age out even
-// if no one re-checks.
+// POST /api/shipments  body: { action:'set-heat-flags', byBox: {boxId: maxTempF},
+//                              coldByBox?: {boxId: minTempF} }
+// Stash of the desk's latest weather-check verdict, so packer devices can
+// badge hot-destination boxes ("extra insulation") and cold ones ("heat pack
+// + insulation") via the box-notes poll. Each scan REPLACES both maps — a
+// re-check that finds fewer flagged boxes clears the rest — and the packer
+// ignores stashes older than the client TTL (src/packing/heatCheck.js
+// HEAT_FLAG_TTL_MS), so stale flags age out even if no one re-checks.
+function tempMap(raw) {
+  const out = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  for (const [id, t] of Object.entries(raw).slice(0, 500)) {
+    // Number(null) is 0 — a missing temp must not become a 0°F flag.
+    const temp = t == null || t === '' ? NaN : Math.round(Number(t));
+    // shipmentBoxIds are verbose recipient+address composites (~90-150
+    // chars is NORMAL — see parsePalmstreetOrders) — the cap only guards
+    // against garbage, it must never trim real ids.
+    if (typeof id === 'string' && id.length <= 300 && Number.isFinite(temp)) out[id] = temp;
+  }
+  return out;
+}
 async function setHeatFlags(req, res, userId, brandId) {
   const raw = req.body?.byBox;
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
     const e = new Error('byBox (object of boxId → maxTempF) required'); e.status = 400; throw e;
   }
-  const byBox = {};
-  for (const [id, t] of Object.entries(raw).slice(0, 500)) {
-    const temp = Math.round(Number(t));
-    // shipmentBoxIds are verbose recipient+address composites (~90-150
-    // chars is NORMAL — see parsePalmstreetOrders) — the cap only guards
-    // against garbage, it must never trim real ids.
-    if (typeof id === 'string' && id.length <= 300 && Number.isFinite(temp)) byBox[id] = temp;
-  }
+  const byBox = tempMap(raw);
+  const coldByBox = tempMap(req.body?.coldByBox);
   const checkedAt = new Date().toISOString();
   const { error } = await supabase
     .from('app_settings')
-    .upsert({ id: `heat-check:${brandId}`, data: { checkedAt, byBox }, updatedAt: checkedAt, updatedBy: userId });
+    .upsert({ id: `heat-check:${brandId}`, data: { checkedAt, byBox, coldByBox }, updatedAt: checkedAt, updatedBy: userId });
   if (error) { const e = new Error(error.message); e.status = 500; throw e; }
-  return res.status(200).json({ checkedAt, count: Object.keys(byBox).length });
+  return res.status(200).json({ checkedAt, count: Object.keys(byBox).length, cold: Object.keys(coldByBox).length });
 }
 
 // POST /api/shipments  body: { action:'set-box-slip', shipmentBoxId, slipPdfBase64 }
