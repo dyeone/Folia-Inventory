@@ -7,7 +7,8 @@
 //   in the pool, for sale, priced, photographed  → ACTIVE, 1 in stock
 //   in the pool but sitting in an open sale event, or missing price/photo,
 //   or taken out of the pool                     → DRAFT (kept, re-activates)
-//   sold anywhere / shipped / trashed / boxed   → 0 in stock, ARCHIVED
+//   previously published theBAE plants sold / shipped → ACTIVE, 0 in stock
+//   trashed / retired / boxed but unsold        → 0 in stock, ARCHIVED
 // pullOrders() goes the other way: a paid Shopify order marks its plants sold
 // and opens a `shopify-…` box for the packer; once that box has a tracking
 // number the order is fulfilled in Shopify (the buyer gets the email). A
@@ -42,6 +43,7 @@ import { parseLineTitle, pickPlant } from './shopifyMatch.js';
 
 const API_VERSION = process.env.SHOPIFY_API_VERSION || '2026-10';
 const FOR_SALE = ['available', 'listed', 'acclimated'];
+const SOLD = ['sold', 'shipped', 'delivered'];
 export const SHOPIFY_BOX_PREFIX = 'shopify-';
 const STATE_NS = 'shopify:';
 const LOCK_NS = 'shopify-lock:';
@@ -311,6 +313,16 @@ function fingerprint(item) {
 
 // The listing a plant should have right now, and why.
 export function desiredListing(item, openSaleIds) {
+  const sh = item.shopify || {};
+  const published = Array.isArray(sh.publishedTo) ? sh.publishedTo.length > 0 : sh.published === true;
+  const saleArchive = sh.status === 'ARCHIVED' && /^plant is (sold|shipped|delivered)$/.test(sh.reason || '');
+  // Only retain existing, previously published BAE listings. Never manufacture
+  // historical products, publish drafts, or revive an intentional retirement.
+  if (item.brandId === 'bae' && !item.deletedAt && SOLD.includes(item.status)
+    && published && sh.productId && sh.variantId && sh.inventoryItemId
+    && (sh.status === 'ACTIVE' || saleArchive)) {
+    return { want: 'sold-out', reason: `plant is ${item.status}` };
+  }
   const forSale = !item.deletedAt && FOR_SALE.includes(item.status) && !item.shipmentBoxId;
   if (!forSale) return { want: 'gone', reason: item.deletedAt ? 'in the trash' : `plant is ${item.status}` };
   if (item.salePool !== 'shopify') return { want: 'paused', reason: 'not in the Shopify pool' };
@@ -427,6 +439,39 @@ async function setStatus(cfg, productId, status) {
   if (ue) throw fail(502, `Shopify: ${ue}`);
 }
 
+async function applySoldOut(cfg, state, sh, assertRetained) {
+  const remote = await gql(cfg, 'query SoldOutProduct($id: ID!) { product(id: $id) { id status } }', { id: sh.productId });
+  if (!remote?.product) throw fail(502, 'Shopify sold-out product no longer exists');
+  // A manual Shopify draft/archive wins over cached ACTIVE metadata. The
+  // narrowly recognized legacy automatic sale archive may still be restored.
+  if (remote.product.status === 'DRAFT' || (remote.product.status === 'ARCHIVED' && sh.status !== 'ARCHIVED')) {
+    throw Object.assign(fail(409, 'Listing changed outside inventory'), { privateStatus: remote.product.status });
+  }
+  const d = await gql(cfg, `mutation SoldOutVariant($productId: ID!, $variants: [ProductVariantsBulkInput!]!) {
+    productVariantsBulkUpdate(productId: $productId, variants: $variants) { productVariants { id } userErrors { field message } }
+  }`, { productId: sh.productId, variants: [{ id: sh.variantId, inventoryPolicy: 'DENY', inventoryItem: { tracked: true } }] });
+  const ue = userErrorText(d?.productVariantsBulkUpdate?.userErrors);
+  if (ue || !d?.productVariantsBulkUpdate?.productVariants?.some((v) => v.id === sh.variantId)) {
+    throw fail(502, `Shopify sold-out inventory: ${ue || 'inventory policy not confirmed'}`);
+  }
+  let result = await setQuantity(cfg, state, sh.inventoryItemId, 0, null);
+  if (result.stale) result = await setQuantity(cfg, state, sh.inventoryItemId, 0, null);
+  if (!result.ok) throw fail(502, 'Shopify sold-out quantity changed — the next sync will retry');
+  sh.qty = 0;
+  await assertRetained();
+  if (sh.status !== 'ACTIVE') {
+    const latest = await gql(cfg, 'query SoldOutProduct($id: ID!) { product(id: $id) { id status } }', { id: sh.productId });
+    if (!latest?.product) throw fail(502, 'Shopify sold-out product no longer exists');
+    if (latest.product.status === 'DRAFT' || (latest.product.status === 'ARCHIVED' && remote.product.status !== 'ARCHIVED')) {
+      throw Object.assign(fail(409, 'Listing changed outside inventory'), { privateStatus: latest.product.status });
+    }
+    await assertRetained();
+    if (latest.product.status !== 'ACTIVE') await setStatus(cfg, sh.productId, 'ACTIVE');
+    sh.status = 'ACTIVE';
+  }
+  await assertRetained();
+}
+
 async function createListing(cfg, state, item) {
   const title = shopifyTitle(item);
   const photos = photosOf(item);
@@ -468,7 +513,7 @@ async function createListing(cfg, state, item) {
 
 // Make the product match the plant. Every step is checked against the
 // stored state, so a run that died half way just carries on next time.
-async function applyActive(cfg, state, item, sh, channels) {
+async function applyActive(cfg, state, item, sh, channels, assertCurrent) {
   if (sh.price !== priceOf(item) || sh.sku !== item.sku) {
     const d = await gql(cfg, `mutation Var($productId: ID!, $variants: [ProductVariantsBulkInput!]!) {
       productVariantsBulkUpdate(productId: $productId, variants: $variants) { productVariants { id } userErrors { field message } }
@@ -531,6 +576,7 @@ async function applyActive(cfg, state, item, sh, channels) {
     }
   }
   if (sh.qty !== 1) {
+    await assertCurrent();
     // Compare against what we last set; if Shopify moved it since (a
     // cancelled order restocked it, a hand edit) the app still owns this
     // one-off plant's stock, so set it outright.
@@ -539,11 +585,13 @@ async function applyActive(cfg, state, item, sh, channels) {
     sh.qty = 1;
   }
   if (sh.status !== 'ACTIVE') {
+    await assertCurrent();
     await setStatus(cfg, sh.productId, 'ACTIVE');
     sh.status = 'ACTIVE';
   }
   const missing = missingChannels(sh, channels || await salesChannels(cfg, state), state);
   if (missing.length) {
+    await assertCurrent();
     // All at once; if Shopify refuses any, one by one, so the channels that
     // take are kept and only the refused ones are tried again next sync.
     const publish = (list) => gql(cfg, `mutation Pub($id: ID!, $input: [PublicationInput!]!) {
@@ -564,6 +612,9 @@ async function applyActive(cfg, state, item, sh, channels) {
     if (refused.length) throw fail(502, `Shopify didn't put it on ${refused.join('; ')}`);
   }
   sh.fp = fingerprint(item);
+  // A sale can happen during an external inventory/publication request. The
+  // caller compensates under the same lock before saving/releasing the run.
+  await assertCurrent();
 }
 
 // false when the row is no longer this brand's (moved / purged mid-run).
@@ -598,7 +649,7 @@ export async function queueShopifyRetire(brandId, sh, user) {
 // first (a plant sold elsewhere must leave the store before anything else
 // is tried), then pauses, then listings. Stops when the time budget runs
 // out or Shopify itself is failing; `remaining` = still to do.
-export async function reconcileShopify(brandId, { itemIds = null, user = null, budgetMs = 30000 } = {}) {
+export async function reconcileShopify(brandId, { itemIds = null, user = null, budgetMs = 30000, stockOnly = false } = {}) {
   const cfg = shopifyConfig(brandId);
   if (!cfg) return { configured: false };
   const owner = await acquireLock(brandId, budgetMs + 60000);
@@ -636,27 +687,56 @@ export async function reconcileShopify(brandId, { itemIds = null, user = null, b
     const holding = await holdingSaleIds(brandId);
     // Unknown when Shopify can't be asked: listings then fall back to "on
     // some channel", and applyActive asks again (failing per plant).
-    const channels = await salesChannels(cfg, state).catch(() => null);
+    const channels = stockOnly ? null : await salesChannels(cfg, state).catch(() => null);
 
-    const RANK = { gone: 0, paused: 1, active: 2 };
+    const RANK = { gone: 0, paused: 1, 'sold-out': 2, active: 3 };
+    const rank = ({ want, sh }) => want === 'sold-out' && sh.status === 'ACTIVE' && sh.qty === 0
+      && /^plant is (sold|shipped|delivered)$/.test(sh.reason || '') ? 4 : RANK[want];
+    const retiring = new Set((state.retire || []).map((r) => r.productId));
     const recentFail = (sh) => !!sh.errorAt && Date.now() - Date.parse(sh.errorAt) < 10 * 60 * 1000;
     const plan = [];
     for (const item of rows) {
       const sh = { ...(item.shopify || {}) };
-      const { want, reason } = desiredListing(item, holding);
+      let { want, reason } = desiredListing(item, holding);
+      if (retiring.has(sh.productId)) { want = 'gone'; reason = 'listing is being retired'; }
+      if (stockOnly && want === 'active') continue;
       const listed = !!sh.productId;
       let needs;
       if (want === 'active') needs = !listed || sh.status !== 'ACTIVE' || sh.fp !== fingerprint(item) || sh.qty !== 1
         || (channels ? missingChannels(sh, channels, state).length > 0 : !publishedTo(sh, state).length)
         || mediaBehind(item, sh)
         || sh.price !== priceOf(item) || sh.sku !== item.sku;
+      else if (want === 'sold-out') needs = true; // also correct external cancellation restocks
       else if (want === 'paused') needs = listed && sh.status !== 'DRAFT' && sh.status !== 'ARCHIVED';
       else needs = listed && sh.status !== 'ARCHIVED';
       if (needs) plan.push({ item, sh, want, reason });
     }
-    plan.sort((a, b) => (RANK[a.want] - RANK[b.want]) || (Number(recentFail(a.sh)) - Number(recentFail(b.sh))));
+    plan.sort((a, b) => (rank(a) - rank(b)) || (Number(recentFail(a.sh)) - Number(recentFail(b.sh)))
+      || (a.want === 'sold-out' && b.want === 'sold-out'
+        ? (Date.parse(a.sh.syncedAt || '') || 0) - (Date.parse(b.sh.syncedAt || '') || 0) : 0));
 
-    for (const { item, sh, want, reason } of plan) {
+    const currentIntent = async (id) => {
+      const { data, error } = await supabase.from('inventory_items').select('*').eq('brandId', brandId).eq('id', id).maybeSingle();
+      if (error) throw fail(500, error.message);
+      const intent = data ? desiredListing(data, await holdingSaleIds(brandId)) : { want: 'gone', reason: 'plant no longer tracked' };
+      if (retiring.has(data?.shopify?.productId)) return { want: 'gone', reason: 'listing is being retired' };
+      return intent;
+    };
+    const takeDown = async (sh, want, itemId) => {
+      if (want === 'sold-out') await applySoldOut(cfg, state, sh, async () => {
+        const intent = await currentIntent(itemId);
+        if (intent.want !== 'sold-out') throw Object.assign(fail(409, 'Plant changed during sold-out sync'), { listingIntent: intent });
+      });
+      else if (want === 'paused') { await setStatus(cfg, sh.productId, 'DRAFT'); sh.status = 'DRAFT'; }
+      else {
+        if (sh.qty !== 0 && sh.inventoryItemId) { await setQuantity(cfg, state, sh.inventoryItemId, 0, null); sh.qty = 0; }
+        await setStatus(cfg, sh.productId, 'ARCHIVED'); sh.status = 'ARCHIVED';
+      }
+    };
+
+    for (const entry of plan) {
+      const { item, sh } = entry;
+      let { want, reason } = entry;
       // A listing that failed in the last 10 minutes waits for its own
       // retry (asking for the plant by id) instead of eating every full pass.
       if (fullPass && want === 'active' && recentFail(sh)) { deferred += 1; continue; }
@@ -664,6 +744,10 @@ export async function reconcileShopify(brandId, { itemIds = null, user = null, b
       processed += 1;
       let createdHere = false;
       try {
+        // A plant can sell after this batch was planned, including while a
+        // preceding plant uploads media. Re-check before doing any work.
+        ({ want, reason } = await currentIntent(item.id));
+        if (stockOnly && want === 'active') continue;
         if (want === 'active') {
           if (!sh.productId) {
             Object.assign(sh, await createListing(cfg, state, item));
@@ -675,24 +759,53 @@ export async function reconcileShopify(brandId, { itemIds = null, user = null, b
               continue;
             }
           }
-          await applyActive(cfg, state, item, sh, channels);
-        } else if (want === 'paused') {
-          await setStatus(cfg, sh.productId, 'DRAFT');
-          sh.status = 'DRAFT';
-        } else {
-          if (sh.qty !== 0 && sh.inventoryItemId) {
-            await setQuantity(cfg, state, sh.inventoryItemId, 0, null);
-            sh.qty = 0;
+          const assertCurrent = async () => {
+            const intent = await currentIntent(item.id);
+            if (intent.want !== 'active') throw Object.assign(fail(409, 'Plant changed during Shopify sync'), { listingIntent: intent });
+          };
+          try { await applyActive(cfg, state, item, sh, channels, assertCurrent); }
+          catch (e) {
+            // A later network/publication failure must not skip compensation
+            // when stock was already raised and the plant sold meanwhile.
+            const intent = e.listingIntent || await currentIntent(item.id);
+            if (intent.want === 'active') throw e;
+            ({ want, reason } = intent);
+            await takeDown(sh, want, item.id);
           }
-          await setStatus(cfg, sh.productId, 'ARCHIVED');
-          sh.status = 'ARCHIVED';
+        } else {
+          if (!sh.productId) continue;
+          await takeDown(sh, want, item.id);
         }
         sh.reason = reason || null;
         sh.error = null;
         sh.errorAt = null;
         sh.syncedAt = new Date().toISOString();
         streak = 0;
-      } catch (e) {
+      } catch (caught) {
+        let e = caught;
+        if (e.listingIntent) {
+          ({ want, reason } = e.listingIntent);
+          try {
+            await takeDown(sh, want, item.id);
+            sh.reason = reason || null; sh.error = null; sh.errorAt = null;
+            sh.syncedAt = new Date().toISOString();
+            if (await writeItemShopify(brandId, item.id, sh)) changedIds.push(item.id);
+            else await queueShopifyRetire(brandId, sh, user).catch(() => {});
+            continue;
+          } catch (next) { e = next; }
+        }
+        if (e.privateStatus) {
+          sh.status = e.privateStatus;
+          sh.reason = 'listing changed outside inventory';
+          sh.error = null;
+          sh.errorAt = null;
+          sh.syncedAt = new Date().toISOString();
+          if (await writeItemShopify(brandId, item.id, sh)) changedIds.push(item.id);
+          continue;
+        }
+        if (want === 'sold-out' && sh.status === 'ACTIVE') {
+          await archiveListing(cfg, state, sh).then(() => { sh.status = 'ARCHIVED'; sh.reason = reason; }).catch(() => {});
+        }
         if (e.global) streak += 1; else streak = 0;
         sh.error = String(e.message || e).slice(0, 300);
         sh.errorAt = new Date().toISOString();

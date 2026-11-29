@@ -8,7 +8,7 @@
     "build": "vite build",
     "lint": "eslint .",
     "test:packing": "node --test src/packing/listingNumber.test.js src/packing/combineGroups.test.js src/packing/heatCheck.test.js",
-    "test:shopify": "node --experimental-test-module-mocks --test api/_lib/shopify.test.js api/_lib/shopifyMatch.test.js",
+    "test:shopify": "node --experimental-test-module-mocks --test api/_lib/shopify.test.js api/_lib/shopifyMatch.test.js api/_lib/shopifyCron.test.js",
     "test:items": "node --experimental-test-module-mocks --test api/_lib/itemFeed.test.js src/itemCache.test.js",
     "preview": "vite preview"
   },

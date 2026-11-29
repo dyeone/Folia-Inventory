@@ -12,6 +12,7 @@ class Query {
   }
   select() { return this; }
   range() { return this; }
+  or() { this.filters.push((row) => row.salePool === 'shopify' || row.shopify != null); return this; }
   eq(key, value) { this.filters.push((row) => this.value(row, key) === value); return this; }
   is(key, value) { this.filters.push((row) => (this.value(row, key) ?? null) === value); return this; }
   in(key, values) { this.filters.push((row) => values.includes(this.value(row, key))); return this; }
@@ -63,7 +64,7 @@ process.env.SHOPIFY_ADMIN_TOKEN_BAE = 'unit-test-token';
 process.env.SHOPIFY_API_VERSION = '2026-10';
 delete process.env.SHOPIFY_CLIENT_ID_BAE;
 delete process.env.SHOPIFY_CLIENT_SECRET_BAE;
-const { pullShopifyOrders, reconcileShopify, channelsOf, missingChannels } = await import('./shopify.js');
+const { pullShopifyOrders, reconcileShopify, channelsOf, missingChannels, desiredListing } = await import('./shopify.js');
 after(() => {
   for (const [key, value] of Object.entries(oldEnv)) {
     if (value === undefined) delete process.env[key];
@@ -544,3 +545,177 @@ test('a channel that refuses is named, the others are kept, and only it is tried
   assert.equal(state.tables.inventory_items[0].shopify.error, null);
 });
 
+
+function retentionPlant(overrides = {}) {
+  return listedPlant({ publishedTo: [PUB(1), PUB(2), PUB(3), PUB(4)], ...overrides });
+}
+
+async function stockPass(state, { stockOnly = true, remoteStatus = 'ACTIVE', failOperation, flipOn } = {}) {
+  current = state;
+  state.tables.sales ||= [];
+  if (!state.tables.app_settings.some((r) => r.id === 'shopify:bae')) {
+    state.tables.app_settings.push({ id: 'shopify:bae', data: { locationId: 'gid://shopify/Location/1' } });
+  }
+  const fetchMock = mock.method(globalThis, 'fetch', async (_url, options) => {
+    const { query, variables } = JSON.parse(options.body);
+    const operation = query.match(/(?:query|mutation)\s+(\w+)/)?.[1];
+    state.requests.push({ operation, variables });
+    if (flipOn?.(operation, variables)) state.tables.inventory_items[0].status = 'sold';
+    const userErrors = operation === failOperation ? [{ message: 'Test failure', code: 'INVALID' }] : [];
+    let data;
+    if (operation === 'Pubs') data = { publications: { nodes: copy(PUBLICATIONS) } };
+    else if (operation === 'SoldOutProduct') {
+      const status = typeof remoteStatus === 'function' ? remoteStatus(requests(state, operation).length) : remoteStatus;
+      data = { product: status ? { id: variables.id, status } : null };
+    }
+    else if (operation === 'SoldOutVariant' || operation === 'Var') data = { productVariantsBulkUpdate: { productVariants: [{ id: variables.variants[0].id }], userErrors } };
+    else if (operation === 'Qty') {
+      if (!userErrors.length) state.liveQuantity = variables.input.quantities[0].quantity;
+      data = { inventorySetQuantities: { userErrors } };
+    } else if (operation === 'St') data = { productUpdate: { product: variables.product, userErrors } };
+    else if (operation === 'PM') data = { product: { id: variables.id, media: { nodes: [{ id: 'old-photo', mediaContentType: 'IMAGE' }] } } };
+    else if (operation === 'Media') data = { productUpdate: { product: { id: variables.product.id, media: { nodes: [{ id: 'new-photo', mediaContentType: 'IMAGE' }] } }, userErrors } };
+    else if (operation === 'Del') data = { fileDelete: { deletedFileIds: variables.ids, userErrors } };
+    else if (operation === 'Pub') data = { publishablePublish: { userErrors } };
+    else assert.fail(`Unexpected operation ${operation}`);
+    return new Response(JSON.stringify({ data }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  });
+  try { return await reconcileShopify('bae', { stockOnly }); }
+  finally { fetchMock.mock.restore(); }
+}
+
+test('sold-out retention recognizes current channel metadata and excludes private/history products', () => {
+  const item = retentionPlant(); item.status = 'sold';
+  assert.equal(desiredListing(item, new Set()).want, 'sold-out');
+  for (const patch of [
+    { brandId: 'bae-gin' }, { deletedAt: '2026-11-29' }, { shopify: null },
+    { shopify: { ...item.shopify, publishedTo: [], published: true } },
+    { shopify: { ...item.shopify, status: 'DRAFT' } },
+    { shopify: { ...item.shopify, status: 'ARCHIVED', reason: 'listing is being retired' } },
+  ]) assert.equal(desiredListing({ ...item, ...patch }, new Set()).want, 'gone');
+  assert.equal(desiredListing({ ...item, shopify: { ...item.shopify, publishedTo: undefined, published: true } }, new Set()).want, 'sold-out');
+});
+
+test('scheduled stock pass restores a legacy automatic sale archive only after tracked DENY and zero, preserving media', async () => {
+  const item = retentionPlant({ status: 'ARCHIVED', qty: 1, reason: 'plant is sold' });
+  item.status = 'sold'; item.videoUrl = 'https://example.test/removed.mp4';
+  const state = scenario({ items: [item] });
+  assert.deepEqual((await stockPass(state, { remoteStatus: 'ARCHIVED' })).errors, []);
+  assert.deepEqual(state.requests.map((r) => r.operation), ['SoldOutProduct', 'SoldOutVariant', 'Qty', 'SoldOutProduct', 'St']);
+  assert.deepEqual(requests(state, 'SoldOutVariant')[0].variables.variants[0], {
+    id: item.shopify.variantId, inventoryPolicy: 'DENY', inventoryItem: { tracked: true },
+  });
+  assert.equal(state.liveQuantity, 0);
+  assert.equal(state.tables.inventory_items[0].shopify.status, 'ACTIVE');
+  state.liveQuantity = 1;
+  await stockPass(state);
+  assert.equal(state.liveQuantity, 0, 'external cancellation restocks are corrected on subsequent passes');
+});
+
+test('stock cron never creates historical products or changes available listings', async () => {
+  const historical = soldPlant({ id: 'A68-history', salePool: 'palmstreet', shopify: null });
+  const state = scenario({ items: [historical, retentionPlant()] });
+  assert.equal((await stockPass(state)).processed, 0);
+  assert.deepEqual(state.requests, []);
+});
+
+test('manual Shopify drafts/archives and missing products are never republished by retention', async () => {
+  for (const remoteStatus of ['DRAFT', 'ARCHIVED', null]) {
+    const item = retentionPlant(); item.status = 'sold';
+    const state = scenario({ items: [item] });
+    await stockPass(state, { remoteStatus });
+    assert.ok(requests(state, 'St').every((r) => r.variables.product.status !== 'ACTIVE'));
+    assert.equal(requests(state, 'SoldOutVariant').length, 0);
+  }
+});
+
+test('a busy immediate sync is recovered from durable inventory state by the next stock pass', async () => {
+  const item = retentionPlant(); item.status = 'sold';
+  const state = scenario({ items: [item] });
+  state.tables.app_settings.push({ id: 'shopify-lock:bae', data: { owner: 'other-run', until: new Date(Date.now() + 60000).toISOString() } });
+  assert.equal((await stockPass(state)).busy, true);
+  assert.equal(state.requests.length, 0);
+  state.tables.app_settings = state.tables.app_settings.filter((r) => r.id !== 'shopify-lock:bae');
+  await stockPass(state);
+  assert.equal(state.liveQuantity, 0);
+});
+
+test('retention failures remain retryable and cannot activate a nonzero legacy archive', async () => {
+  for (const failOperation of ['SoldOutVariant', 'Qty']) {
+    const item = retentionPlant({ status: 'ARCHIVED', reason: 'plant is sold' }); item.status = 'sold';
+    const state = scenario({ items: [item] });
+    assert.equal((await stockPass(state, { failOperation, remoteStatus: 'ARCHIVED' })).errors.length, 1);
+    assert.equal(requests(state, 'St').length, 0);
+    await stockPass(state, { remoteStatus: 'ARCHIVED' });
+    assert.equal(state.liveQuantity, 0);
+    assert.equal(state.tables.inventory_items[0].shopify.status, 'ACTIVE');
+  }
+});
+
+test('a sale during media upload blocks the stale stock increase and ends sold out', async () => {
+  const item = retentionPlant({ qty: 0 }); item.photoUrls = ['https://example.test/new.jpg'];
+  const state = scenario({ items: [item] });
+  const result = await stockPass(state, { stockOnly: false, flipOn: (op) => op === 'Media' });
+  assert.deepEqual(result.errors, []);
+  assert.ok(requests(state, 'Qty').every((r) => r.variables.input.quantities[0].quantity === 0));
+  assert.equal(state.tables.inventory_items[0].shopify.qty, 0);
+});
+
+test('a sale during the Shopify stock request is compensated before releasing the brand lock', async () => {
+  const state = scenario({ items: [retentionPlant({ qty: 0 })] });
+  const result = await stockPass(state, { stockOnly: false, flipOn: (op, v) => op === 'Qty' && v.input.quantities[0].quantity === 1 });
+  assert.deepEqual(result.errors, []);
+  assert.deepEqual(requests(state, 'Qty').map((r) => r.variables.input.quantities[0].quantity), [1, 0]);
+  assert.equal(state.liveQuantity, 0);
+  assert.equal(state.tables.inventory_items[0].shopify.qty, 0);
+});
+
+test('a queued retirement remains archived even when its plant has sold history', async () => {
+  const item = retentionPlant(); item.status = 'sold';
+  const state = scenario({ items: [item] });
+  state.tables.app_settings.push({ id: 'shopify:bae', data: { locationId: 'gid://shopify/Location/1', retire: [copy(item.shopify)] } });
+  assert.deepEqual((await stockPass(state)).errors, []);
+  assert.equal(requests(state, 'SoldOutVariant').length, 0);
+  assert.ok(requests(state, 'St').every((r) => r.variables.product.status === 'ARCHIVED'));
+  assert.equal(state.tables.inventory_items[0].shopify.reason, 'listing is being retired');
+  state.requests = [];
+  await stockPass(state);
+  assert.equal(requests(state, 'SoldOutVariant').length, 0, 'retirement remains private after its retry queue clears');
+});
+
+test('fresh sold transitions run before periodic sold maintenance', async () => {
+  const old = retentionPlant({ qty: 0, reason: 'plant is sold', syncedAt: '2026-11-20T00:00:00Z' });
+  old.status = 'sold'; old.id = 'old';
+  const fresh = retentionPlant(); fresh.status = 'sold'; fresh.id = 'fresh';
+  fresh.shopify.productId = 'gid://shopify/Product/2';
+  const state = scenario({ items: [old, fresh] });
+  assert.deepEqual((await stockPass(state)).errors, []);
+  assert.deepEqual(requests(state, 'SoldOutProduct').map((r) => r.variables.id), [fresh.shopify.productId, old.shopify.productId]);
+});
+
+test('a sale during refused publication still compensates the earlier stock increase', async () => {
+  const state = scenario({ items: [retentionPlant({ qty: 0, publishedTo: [PUB(1)] })] });
+  const result = await stockPass(state, { stockOnly: false, failOperation: 'Pub', flipOn: (op) => op === 'Pub' });
+  assert.deepEqual(result.errors, []);
+  assert.deepEqual(requests(state, 'Qty').map((r) => r.variables.input.quantities[0].quantity), [1, 0]);
+  assert.equal(state.liveQuantity, 0);
+});
+
+test('a legacy sale archive is not restored if its plant is trashed while zeroing', async () => {
+  const item = retentionPlant({ status: 'ARCHIVED', reason: 'plant is sold' }); item.status = 'sold';
+  const state = scenario({ items: [item] });
+  const result = await stockPass(state, { remoteStatus: 'ARCHIVED', flipOn: (op) => {
+    if (op === 'Qty') state.tables.inventory_items[0].deletedAt = '2026-11-29';
+    return false;
+  } });
+  assert.deepEqual(result.errors, []);
+  assert.ok(requests(state, 'St').every((r) => r.variables.product.status === 'ARCHIVED'));
+});
+
+test('a legacy sale archive respects a manual Shopify draft during zeroing', async () => {
+  const item = retentionPlant({ status: 'ARCHIVED', reason: 'plant is sold' }); item.status = 'sold';
+  const state = scenario({ items: [item] });
+  await stockPass(state, { remoteStatus: (read) => read === 1 ? 'ARCHIVED' : 'DRAFT' });
+  assert.equal(requests(state, 'St').length, 0);
+  assert.equal(state.tables.inventory_items[0].shopify.status, 'DRAFT');
+});
