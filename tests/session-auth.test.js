@@ -306,3 +306,26 @@ test('plant list: a whole read returns syncAt, a read since it returns the chang
   const stale = await call(items, { method: 'GET', cookie: cookieFor(), query: { brandId: 'bae', since: '2026-01-01T00:00:00.000Z' } });
   assert.equal(stale.body.full, true);
 });
+
+test('weather check stores hot and cold box flags for the packers, dropping garbage', async () => {
+  const { default: shipments } = await import('../api/shipments.js');
+  const boxId = 'Test Buyer|1 Test St|Testville|TS|10001';
+  const result = await call(shipments, { cookie: cookieFor(), body: {
+    action: 'set-heat-flags', brandId: 'bae',
+    byBox: { hotBox: 93.4 },
+    coldByBox: { [boxId]: 28, noTemp: null, notANumber: 'x' },
+  } });
+  assert.equal(result.statusCode, 200);
+  assert.equal(result.body.count, 1);
+  assert.equal(result.body.cold, 1);
+  const stash = () => tables.app_settings.find(r => r.id === 'heat-check:bae').data;
+  assert.deepEqual(stash().byBox, { hotBox: 93 });
+  assert.deepEqual(stash().coldByBox, { [boxId]: 28 });
+  // A desk on the previous bundle sends no cold map: still accepted, and the
+  // wholesale replace clears the cold flags rather than keeping stale ones.
+  const legacy = await call(shipments, { cookie: cookieFor(), body: { action: 'set-heat-flags', brandId: 'bae', byBox: {} } });
+  assert.equal(legacy.statusCode, 200);
+  assert.deepEqual(stash().coldByBox, {});
+  // byBox itself is still required.
+  assert.equal((await call(shipments, { cookie: cookieFor(), body: { action: 'set-heat-flags', brandId: 'bae' } })).statusCode, 400);
+});

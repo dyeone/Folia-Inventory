@@ -90,6 +90,9 @@ function buyerLabel(box) {
   return name || (handle ? `@${handle}` : '');
 }
 
+// Landing COLD strip: chips shown before "+N more" (winter can flag most boxes).
+const COLD_CHIPS = 12;
+
 // Minimal box shapes for the packer's own heat scan, straight from an items
 // snapshot: open sold boxes minus local pickups (no transit, no heat risk).
 function heatScanBoxes(items, boxNotes) {
@@ -188,10 +191,11 @@ export function PackerView({ onLogout, onSwitchToStreamer }) {
   // burrito done. Mutually exclusive with the sweep pane (both replace the
   // landing grid); opening one closes the other.
   const [stationOpen, setStationOpen] = useState(false);
-  // Desk heat-check verdict ({ checkedAt, byBox: {boxId: maxTempF} }) — hot
-  // destinations need EXTRA INSULATION. Rides the box-notes poll; ignored
-  // once stale (heatFlagsFresh) so a cold snap doesn't inherit last week's
-  // flags.
+  // Desk weather-check verdict ({ checkedAt, byBox: {boxId: maxTempF},
+  // coldByBox: {boxId: minTempF} }) — hot destinations need EXTRA
+  // INSULATION, cold ones a HEAT PACK + INSULATION. Rides the box-notes poll;
+  // ignored once stale (heatFlagsFresh) so a cold snap doesn't inherit last
+  // week's flags.
   const [heatFlags, setHeatFlags] = useState(null);
   // The device's OWN heat scan — self-sufficient alerts. The desk's Heat
   // check publishes a verdict too, but an alert this important must not
@@ -215,17 +219,27 @@ export function PackerView({ onLogout, onSwitchToStreamer }) {
   // gets seen. Event-driven from the mount/poll handlers (no effect), and
   // per-session (the ref) so the same box never re-alerts every poll.
   const seenHeatRef = useRef(new Set());
+  const seenColdRef = useRef(new Set());
   const announceHeatFlags = (heat, items) => {
     if (!heat || !heatFlagsFresh(heat.checkedAt)) return;
     const openIds = new Set((items || [])
       .filter(i => i.status === 'sold' && i.shipmentBoxId && !i.deletedAt)
       .map(i => i.shipmentBoxId));
-    const flagged = Object.keys(heat.byBox || {}).filter(id => openIds.has(id));
-    const fresh = flagged.filter(id => !seenHeatRef.current.has(id));
-    if (!fresh.length) return;
-    flagged.forEach(id => seenHeatRef.current.add(id));
+    const hot = Object.keys(heat.byBox || {}).filter(id => openIds.has(id));
+    // A hot box never gets a heat pack (heatCheck.js) — not in the cold count.
+    const cold = Object.keys(heat.coldByBox || {})
+      .filter(id => openIds.has(id) && heat.byBox?.[id] == null);
+    const freshHot = hot.some(id => !seenHeatRef.current.has(id));
+    const freshCold = cold.some(id => !seenColdRef.current.has(id));
+    if (!freshHot && !freshCold) return;
+    hot.forEach(id => seenHeatRef.current.add(id));
+    cold.forEach(id => seenColdRef.current.add(id));
     if (navigator.vibrate) navigator.vibrate([100, 50, 100, 50, 200]);
-    showToast(`🌡 HEAT — ${flagged.length} ${flagged.length === 1 ? 'box needs' : 'boxes need'} extra insulation. See the red list on the Boxes screen.`, 5000);
+    // ONE toast (the toast is single-slot — two would stomp each other).
+    const parts = [];
+    if (freshHot) parts.push(`🌡 HEAT — ${hot.length} ${hot.length === 1 ? 'box needs' : 'boxes need'} extra insulation`);
+    if (freshCold) parts.push(`❄ COLD — ${cold.length} ${cold.length === 1 ? 'box needs' : 'boxes need'} a heat pack + insulation`);
+    showToast(`${parts.join(' · ')}. See the list on the Boxes screen.`, 5000);
   };
 
   const HEAT_RESCAN_MS = 3 * 60 * 60 * 1000;
@@ -252,6 +266,8 @@ export function PackerView({ onLogout, onSwitchToStreamer }) {
       if (r.checked === 0 && r.total > 0) throw new Error('heat scan: nothing checked');
       const byBox = {};
       for (const h of r.hot) for (const id of h.boxIds || []) byBox[id] = h.maxTemp;
+      const coldByBox = {};
+      for (const c of r.cold) for (const id of c.boxIds || []) coldByBox[id] = c.minTemp;
       // A recipient that merely FAILED to check keeps its still-fresh flag
       // (same guard the desk publish has). Functional update: this closure
       // is captured by the mount-time poll, so reading localHeat directly
@@ -260,16 +276,20 @@ export function PackerView({ onLogout, onSwitchToStreamer }) {
       lastHeatScanRef.current = Date.now();
       setLocalHeat(prev => {
         const merged = { ...byBox };
+        const mergedCold = { ...coldByBox };
         if (prev && heatFlagsFresh(prev.checkedAt)) {
           for (const [id, t] of Object.entries(prev.byBox || {})) {
             if (failedIds.has(id) && merged[id] == null) merged[id] = t;
           }
+          for (const [id, t] of Object.entries(prev.coldByBox || {})) {
+            if (failedIds.has(id) && mergedCold[id] == null && merged[id] == null) mergedCold[id] = t;
+          }
         }
-        return { checkedAt: new Date().toISOString(), byBox: merged };
+        return { checkedAt: new Date().toISOString(), byBox: merged, coldByBox: mergedCold };
       });
       // Announce the fresh verdict only — carried-over flags were announced
-      // when first seen (seenHeatRef dedupes regardless).
-      announceHeatFlags({ checkedAt: new Date().toISOString(), byBox }, items);
+      // when first seen (seenHeatRef/seenColdRef dedupe regardless).
+      announceHeatFlags({ checkedAt: new Date().toISOString(), byBox, coldByBox }, items);
     } catch {
       lastHeatScanRef.current = Date.now() - HEAT_RESCAN_MS + 10 * 60 * 1000;
     } finally {
@@ -660,6 +680,20 @@ export function PackerView({ onLogout, onSwitchToStreamer }) {
   const heatAlertBoxes = openBoxes
     .filter(b => heatByBox[b.id] != null)
     .sort((a, b) => heatByBox[b.id] - heatByBox[a.id]);
+  // Cold flags (heat pack + insulation): same two sources, the LOWER temp
+  // wins on overlap. A box hot-flagged by either source never gets a heat
+  // pack — heat wins, a heat pack in a 90°F box cooks the plant.
+  const coldByBox = {};
+  for (const src of [heatFlags, localHeat]) {
+    if (!src || !heatFlagsFresh(src.checkedAt)) continue;
+    for (const [id, t] of Object.entries(src.coldByBox || {})) {
+      if (heatByBox[id] != null) continue;
+      if (coldByBox[id] == null || t < coldByBox[id]) coldByBox[id] = t;
+    }
+  }
+  const coldAlertBoxes = openBoxes
+    .filter(b => coldByBox[b.id] != null)
+    .sort((a, b) => coldByBox[a.id] - coldByBox[b.id]);
 
   // Wraps live ONLY at the wrap station — the box view is single-scan
   // packing (burritos arrive already made). Derived, not synchronized, so
@@ -1477,6 +1511,28 @@ export function PackerView({ onLogout, onSwitchToStreamer }) {
           </div>
         </div>
       )}
+      {/* Cold destination (weather check): heat pack + insulation before
+          sealing — the same billboard size as the heat banner (read from
+          across the table), blue and steady instead of pulsing red. */}
+      {activeBox && coldByBox[activeBox.id] != null && (
+        <div className="flex-shrink-0 bg-blue-700 text-white px-4 py-4">
+          <div className="max-w-5xl mx-auto flex items-center justify-center gap-4">
+            <Snowflake className="w-10 h-10 sm:w-14 sm:h-14 flex-shrink-0" />
+            <div>
+              <div className="text-3xl sm:text-5xl font-black tracking-wide leading-none">
+                HEAT PACK + INSULATION
+              </div>
+              <div className="mt-1.5 text-lg sm:text-2xl font-bold text-blue-100 leading-tight">
+                Destination drops to{' '}
+                <span className="text-white text-2xl sm:text-4xl font-black tabular-nums align-baseline">
+                  {coldByBox[activeBox.id]}°F
+                </span>
+                {' '}— do not seal without it
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
       {activeBox && activeHoldReady && (
         <div className="flex-shrink-0 bg-emerald-500 text-white px-4 py-2.5 flex items-center justify-center gap-2 text-center">
           <Check className="w-5 h-5 flex-shrink-0" />
@@ -1551,6 +1607,7 @@ export function PackerView({ onLogout, onSwitchToStreamer }) {
         ? <WrapStationPane
             rows={shipPlan.rows}
             heatByBox={heatByBox}
+            coldByBox={coldByBox}
             packed={shipPlan.packed}
             total={shipPlan.total}
             wrap={activeWrap}
@@ -1574,6 +1631,7 @@ export function PackerView({ onLogout, onSwitchToStreamer }) {
             holdByBox={holdByBox}
             noteByBox={noteByBox}
             heatByBox={heatByBox}
+            coldByBox={coldByBox}
             insulationByBox={insulationByBox}
             onOpen={goToBox}
             header={(
@@ -1638,6 +1696,34 @@ export function PackerView({ onLogout, onSwitchToStreamer }) {
                         {b.code} · {heatByBox[b.id]}°F
                       </button>
                     ))}
+                  </div>
+                )}
+                {/* COLD — the heat packs to pull out before packing starts
+                    (one per box). In winter this can be most of the boxes,
+                    so the chips stop at COLD_CHIPS; every card still wears
+                    its blue badge. */}
+                {coldAlertBoxes.length > 0 && (
+                  <div className="rounded-xl border-2 border-blue-400 bg-blue-50 px-3 py-2 flex flex-wrap items-center gap-x-2 gap-y-1.5">
+                    <Snowflake className="w-5 h-5 text-blue-600 shrink-0" />
+                    <span className="text-sm font-extrabold text-blue-900">
+                      COLD — {coldAlertBoxes.length} {coldAlertBoxes.length === 1 ? 'BOX NEEDS' : 'BOXES NEED'} A HEAT PACK + INSULATION:
+                    </span>
+                    {coldAlertBoxes.slice(0, COLD_CHIPS).map(b => (
+                      <button
+                        key={b.id}
+                        type="button"
+                        onClick={() => goToBox(b.id)}
+                        className="inline-flex items-center gap-1 text-xs font-bold font-mono bg-blue-600 text-white px-2 py-1 rounded-lg active:bg-blue-800"
+                        title={`${b.buyer || b.code} — destination drops to ${coldByBox[b.id]}°F, add a heat pack + insulation`}
+                      >
+                        {b.code} · {coldByBox[b.id]}°F
+                      </button>
+                    ))}
+                    {coldAlertBoxes.length > COLD_CHIPS && (
+                      <span className="text-xs font-bold text-blue-800">
+                        +{coldAlertBoxes.length - COLD_CHIPS} more (blue badges below)
+                      </span>
+                    )}
                   </div>
                 )}
                 {/* Steps 1 + 2 share ONE slim row — status chips, not
@@ -1987,7 +2073,7 @@ function WrapCard({ wrap, wrapItem, printing, onReprint, onCancel }) {
 // list. Scan a plant to locate it (row highlights + scrolls into view) and
 // start its wrap; scan the fresh label to finish. Rows carry the box code so
 // the finished burrito goes straight to its box.
-function WrapStationPane({ rows, heatByBox, packed, total, wrap, wrapItem, dupeLots, printing, onWrapReprint, onWrapCancel, onPrintPlantLabel, onCamera, onClose }) {
+function WrapStationPane({ rows, heatByBox, coldByBox, packed, total, wrap, wrapItem, dupeLots, printing, onWrapReprint, onWrapCancel, onPrintPlantLabel, onCamera, onClose }) {
   const allDone = total > 0 && packed === total;
   // Locate: bring the just-scanned plant's row into view.
   const wrapRowRef = useRef(null);
@@ -2085,6 +2171,14 @@ function WrapStationPane({ rows, heatByBox, packed, total, wrap, wrapItem, dupeL
                       title={`Destination peaks ${heatByBox[box.id]}°F — add extra insulation`}
                     >
                       🌡 {heatByBox[box.id]}°F
+                    </span>
+                  )}
+                  {coldByBox?.[box.id] != null && (
+                    <span
+                      className="shrink-0 text-[11px] font-bold px-1.5 py-0.5 rounded bg-blue-600 text-white"
+                      title={`Destination drops to ${coldByBox[box.id]}°F — add a heat pack + insulation`}
+                    >
+                      ❄ {coldByBox[box.id]}°F
                     </span>
                   )}
                   {item.quantity > 1 && (
@@ -2377,7 +2471,7 @@ function SweepPane({ sweepBoxes, marks, found, total, dupeLots, onToggleFound, o
 // `header` (heat alert + step chips) renders INSIDE the scroll area, so it
 // leads the page but scrolls away with the list — it never pins above the
 // grid eating height the box cards need.
-function LandingGrid({ boxes, boxSizes, boxSizeByBox, trackingByBox, holdByBox, noteByBox, heatByBox, insulationByBox, onOpen, header }) {
+function LandingGrid({ boxes, boxSizes, boxSizeByBox, trackingByBox, holdByBox, noteByBox, heatByBox, coldByBox, insulationByBox, onOpen, header }) {
   return (
     <div className="flex-1 overflow-y-auto px-3 sm:px-5 py-4">
       {header}
@@ -2400,6 +2494,7 @@ function LandingGrid({ boxes, boxSizes, boxSizeByBox, trackingByBox, holdByBox, 
                 isPickup={boxIsLocalPickup(noteByBox?.[box.id], box.items)}
                 note={noteByBox?.[box.id] || ''}
                 heatTemp={heatByBox?.[box.id]}
+                coldTemp={coldByBox?.[box.id]}
                 insulate={!!insulationByBox?.[box.id]}
                 onOpen={() => onOpen(box.id)}
               />
@@ -2412,7 +2507,7 @@ function LandingGrid({ boxes, boxSizes, boxSizeByBox, trackingByBox, holdByBox, 
   );
 }
 
-function BoxCard({ box, sizeName, hasLabel, holdState, isPickup, note, heatTemp, insulate, onOpen }) {
+function BoxCard({ box, sizeName, hasLabel, holdState, isPickup, note, heatTemp, coldTemp, insulate, onOpen }) {
   // Nigel's (BoyGardening) box — hot pink wins the card colour so the packer
   // spots whose order it is from across the table; hold/pickup still badge.
   const isNigel = isNigelBoxId(box.id);
@@ -2486,6 +2581,11 @@ function BoxCard({ box, sizeName, hasLabel, holdState, isPickup, note, heatTemp,
         {heatTemp != null && (
           <span className="inline-flex items-center gap-1 text-[11px] font-bold text-white bg-red-600 px-1.5 py-0.5 rounded" title={`Destination peaks ${heatTemp}°F — add extra insulation`}>
             <Thermometer className="w-3 h-3" /> {heatTemp}°F · insulate
+          </span>
+        )}
+        {coldTemp != null && (
+          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-white bg-blue-600 px-1.5 py-0.5 rounded" title={`Destination drops to ${coldTemp}°F — add a heat pack + insulation`}>
+            <Snowflake className="w-3 h-3" /> {coldTemp}°F · heat pack
           </span>
         )}
         {insulate && (

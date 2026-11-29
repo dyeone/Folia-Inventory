@@ -1186,8 +1186,9 @@ export function PackingView({
         </button>
       </div>
 
-      {/* Heat check — flag recipients whose 3-day forecast peaks ≥ 90°F so
-          the desk can contact them before their plants cook in transit. */}
+      {/* Weather check — recipients whose 5-day forecast peaks ≥ 90°F (contact
+          them before their plants cook in transit) or drops below 50°F (add a
+          heat pack + insulation). */}
       {subTab === 'ready' && (
         <HeatCheckPanel boxes={heatCheckBoxes} showToast={showToast} />
       )}
