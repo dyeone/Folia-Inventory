@@ -18,8 +18,49 @@ const { BridgeRunner } = require('./bridge-runner.js');
 const { checkForUpdate } = require('./updater.js');
 const { downloadAndInstall } = require('./installer.js');
 const { readManifestVersion, syncExtension } = require('./extension-sync.js');
+const { migrateLegacySettings } = require('./legacy-migrate.js');
 
 const execFileP = promisify(execFile);
+
+// ─── Folia → theBAE rename (0.2.32) ──────────────────────────────────────
+// This app used to be "Folia Bridge", with its settings in
+// ~/Library/Application Support/folia-bridge-mac and talking to
+// folia-inventory.vercel.app. The renamed app keeps everything working:
+const LEGACY_USER_DATA = path.join(app.getPath('appData'), 'folia-bridge-mac');
+const LEGACY_EXTENSION_DIR = path.join(LEGACY_USER_DATA, 'chrome-extension');
+const OLD_API_BASE = 'https://folia-inventory.vercel.app';
+const NEW_API_BASE = 'https://thebae-inventory.vercel.app';
+
+// 1. A Folia-era app updates itself by swapping the new build into its own
+//    "Folia Bridge.app" path. Rename the bundle once and relaunch from the new
+//    name — before anything starts, since paths into the bundle (the bridge,
+//    the extension) are fixed at launch. Any failure: just keep running.
+function renameLegacyBundle() {
+  if (!app.isPackaged) return false;
+  const bundle = currentAppBundle();
+  if (path.basename(bundle) !== 'Folia Bridge.app') return false;
+  const target = path.join(path.dirname(bundle), 'theBAE Bridge.app');
+  if (fs.existsSync(target)) return false;
+  try {
+    fs.renameSync(bundle, target);
+  } catch (e) {
+    console.error('[rename] could not rename the app bundle:', e.message);
+    return false;
+  }
+  app.relaunch({ execPath: path.join(target, 'Contents', 'MacOS', path.basename(app.getPath('exe'))) });
+  app.exit(0);
+  return true;
+}
+
+// 2. Bring the settings (token, printers, role, widget position) over from the
+//    old folder once, with the web address moved to the new name.
+if (!renameLegacyBundle()) {
+  try {
+    migrateLegacySettings({ legacyDir: LEGACY_USER_DATA, dir: app.getPath('userData'), oldApi: OLD_API_BASE, newApi: NEW_API_BASE });
+  } catch (e) {
+    console.error('[migrate] could not bring the old settings over:', e.message);
+  }
+}
 
 // CUPS lives at fixed system paths. A GUI-launched Electron app inherits a
 // stripped PATH (no /usr/bin guaranteed on PATH lookups for some setups), so
@@ -49,9 +90,9 @@ async function listPrinters() {
 // printer works during setup, without round-tripping through the web app.
 // printer === '' targets the system default.
 async function testPrinter(printer) {
-  const file = path.join(os.tmpdir(), `folia-printer-test-${Date.now()}.txt`);
+  const file = path.join(os.tmpdir(), `thebae-printer-test-${Date.now()}.txt`);
   const body = [
-    'Folia Bridge — printer test',
+    'theBAE Bridge — printer test',
     new Date().toLocaleString(),
     printer ? `Printer: ${printer}` : 'Printer: (system default)',
     'If you can read this, direct printing works.',
@@ -63,7 +104,7 @@ async function testPrinter(printer) {
     fs.writeFileSync(file, body, 'utf8');
     const args = [];
     if (printer) args.push('-d', printer);
-    args.push('-t', 'folia-test', file);
+    args.push('-t', 'thebae-test', file);
     const { stdout } = await execFileP(LP, args, { encoding: 'utf8', timeout: 15000 });
     return { ok: true, detail: (stdout || '').trim() };
   } catch (e) {
@@ -159,13 +200,13 @@ async function printerStatus() {
   return { roles, default: defaultQueue, error, at: Date.now() };
 }
 
-// Packing progress comes from the Folia API's packing-status action, using
+// Packing progress comes from the theBAE API's packing-status action, using
 // the same base URL + bridge token the bridge subprocess runs on — so the
 // widget works even while the bridge itself is stopped.
 const PACKING_TIMEOUT_MS = 8000;
 async function fetchPackingStatus() {
   const cfg = runner?.readEnv() || {};
-  const base = (cfg.FOLIA_API_URL || cfg.BRIDGE_URL || '').replace(/\/+$/, '');
+  const base = (cfg.THEBAE_API_URL || cfg.BRIDGE_URL || '').replace(/\/+$/, '');
   const token = cfg.BRIDGE_TOKEN || '';
   if (!base || !token) return { error: 'not-configured' };
   const midnight = new Date();
@@ -193,7 +234,7 @@ async function fetchPackingStatus() {
 // the seller dashboard the show actually runs on.
 async function fetchLiveShow() {
   const cfg = runner?.readEnv() || {};
-  const base = (cfg.FOLIA_API_URL || cfg.BRIDGE_URL || '').replace(/\/+$/, '');
+  const base = (cfg.THEBAE_API_URL || cfg.BRIDGE_URL || '').replace(/\/+$/, '');
   const token = cfg.BRIDGE_TOKEN || '';
   if (!base || !token) return { error: 'not-configured' };
   const ctrl = new AbortController();
@@ -367,7 +408,7 @@ function locateBridgeDir() {
   return path.resolve(__dirname, 'bridge');
 }
 
-// ─── Chrome extension (Folia Label Helper) ────────────────────────────
+// ─── Chrome extension (theBAE Label Helper) ────────────────────────────
 // The extension ships inside the app (extraResources → Resources/extension)
 // and is mirrored to a stable folder under userData that Chrome loads as an
 // unpacked extension. One "Load unpacked" click, once; afterwards each app
@@ -384,7 +425,15 @@ let extensionSyncError = null;
 function syncExtensionNow(force = false) {
   extensionSyncError = null;
   try {
-    return syncExtension({ srcDir: locateExtensionSrc(), destDir: extensionInstallDir, force });
+    const result = syncExtension({ srcDir: locateExtensionSrc(), destDir: extensionInstallDir, force });
+    // 3. Chrome may still load the Folia-era copy (it was "Load unpacked" from
+    //    the old folder). Keep that copy current too until the extension is
+    //    loaded from the new folder.
+    if (fs.existsSync(path.join(LEGACY_EXTENSION_DIR, 'manifest.json'))) {
+      try { syncExtension({ srcDir: locateExtensionSrc(), destDir: LEGACY_EXTENSION_DIR, force }); }
+      catch (e) { console.error('[extension] old-folder sync failed:', e?.message || e); }
+    }
+    return result;
   } catch (e) {
     extensionSyncError = e?.message || String(e);
     console.error('[extension] sync failed:', extensionSyncError);
@@ -427,7 +476,7 @@ function createWindow() {
   mainWindow = new BrowserWindow({
     width: 720,
     height: 700,
-    title: 'Folia Bridge',
+    title: 'theBAE Bridge',
     titleBarStyle: 'hiddenInset',
     backgroundColor: '#fafafa',
     webPreferences: {
@@ -469,7 +518,7 @@ function buildTrayMenu(s = {}) {
       : s.running ? 'Running'
         : 'Stopped';
   return Menu.buildFromTemplate([
-    { label: 'Open Folia Bridge', click: showWindow },
+    { label: 'Open theBAE Bridge', click: showWindow },
     {
       label: desktopWidgetShown() ? 'Hide desktop widget' : 'Show desktop widget',
       click: () => toggleDesktopWidget(),
@@ -487,14 +536,14 @@ function buildTrayMenu(s = {}) {
       click: async () => { const r = await runUpdateCheck(); showWindow(); mainWindow?.webContents.send('app:update-status', r); },
     },
     { type: 'separator' },
-    { label: 'Quit Folia Bridge', click: () => { isQuitting = true; app.quit(); } },
+    { label: 'Quit theBAE Bridge', click: () => { isQuitting = true; app.quit(); } },
   ]);
 }
 
 function updateTray(s = {}) {
   lastState = s;
   if (!tray) return;
-  tray.setToolTip(`Folia Bridge — ${s.running ? 'running' : 'stopped'}`);
+  tray.setToolTip(`theBAE Bridge — ${s.running ? 'running' : 'stopped'}`);
   tray.setContextMenu(buildTrayMenu(s));
 }
 
@@ -577,7 +626,7 @@ app.on('before-quit', () => {
 // (see renderer applyConfig for why both are read).
 function currentApiBase() {
   const cfg = runner?.readEnv() || {};
-  return cfg.FOLIA_API_URL || cfg.BRIDGE_URL || '';
+  return cfg.THEBAE_API_URL || cfg.BRIDGE_URL || '';
 }
 
 function runUpdateCheck() {
@@ -669,7 +718,7 @@ ipcMain.handle('app:download-update', async (_e, url) => {
   return { ok: true };
 });
 
-// The running app bundle (…/Folia Bridge.app), derived from the executable
+// The running app bundle (…/theBAE Bridge.app), derived from the executable
 // path. Only meaningful when packaged.
 function currentAppBundle() {
   return path.resolve(app.getPath('exe'), '..', '..', '..');

@@ -106,9 +106,9 @@ function applyState(s) {
 function applyConfig(cfg) {
   // Tolerate both keys for one rev — the very first mac-app build wrote
   // BRIDGE_URL into bridge/.env, but the bridge subprocess looks for
-  // FOLIA_API_URL. Prefer the canonical name; fall back if a stale
+  // THEBAE_API_URL. Prefer the canonical name; fall back if a stale
   // .env from that build is still on disk.
-  els.cfgUrl.textContent    = cfg.FOLIA_API_URL || cfg.BRIDGE_URL || '—';
+  els.cfgUrl.textContent    = cfg.THEBAE_API_URL || cfg.BRIDGE_URL || '—';
   els.cfgToken.textContent  = maskToken(cfg.BRIDGE_TOKEN);
   els.cfgDevice.textContent = cfg.BRIDGE_DEVICE || '(auto)';
 }
@@ -142,7 +142,7 @@ els.btnReconnect.addEventListener('click', async () => {
 
 els.btnEditCfg.addEventListener('click', async () => {
   const cfg = await window.bridge.getConfig();
-  els.inUrl.value   = cfg.FOLIA_API_URL || cfg.BRIDGE_URL || '';
+  els.inUrl.value   = cfg.THEBAE_API_URL || cfg.BRIDGE_URL || '';
   els.inToken.value = cfg.BRIDGE_TOKEN  || '';
   els.cfgView.classList.add('hidden');
   els.cfgEdit.classList.remove('hidden');
@@ -155,13 +155,14 @@ els.btnSaveCfg.addEventListener('click', async () => {
   // Merge with the existing .env so other keys (BRIDGE_DEVICE,
   // U2_URL, POLL_MS) survive a save. Also explicitly null out the
   // legacy BRIDGE_URL key so old-build .env files don't sit alongside
-  // the new FOLIA_API_URL forever.
+  // the new THEBAE_API_URL forever.
   const existing = await window.bridge.getConfig();
   const cfg = await window.bridge.saveConfig({
     ...existing,
-    FOLIA_API_URL: els.inUrl.value.trim(),
+    THEBAE_API_URL: els.inUrl.value.trim(),
     BRIDGE_TOKEN:  els.inToken.value.trim(),
     BRIDGE_URL:    '',
+    FOLIA_API_URL: '',
   });
   applyConfig(cfg);
   els.cfgView.classList.remove('hidden');
@@ -313,7 +314,7 @@ function renderPrinterStatus(st) {
 function renderPackingStatus(st) {
   if (st?.error) {
     els.pkNote.textContent = st.error === 'not-configured'
-      ? 'Set FOLIA_API_URL and a bridge token below to see packing progress.'
+      ? 'Set THEBAE_API_URL and a bridge token below to see packing progress.'
       : `Couldn’t load packing status: ${st.error}`;
     els.pkNote.classList.remove('hidden');
     return;   // keep the last good numbers on screen through a blip
@@ -634,7 +635,7 @@ window.app.onUpdateProgress((p) => {
     setStatusLine('Installing…');
   } else if (p.phase === 'relaunching') {
     setProgress({ indeterminate: true });
-    setStatusLine('Restarting Folia Bridge…');
+    setStatusLine('Restarting theBAE Bridge…');
   } else if (p.phase === 'error') {
     setStatusLine(p.error || 'Update failed', { error: true });
   }
@@ -661,7 +662,7 @@ els.btnInstallUpdate.addEventListener('click', async () => {
   if (res && res.ok === false) {
     setStatusLine(
       res.fellBackToManual
-        ? 'Couldn’t auto-install — opened the installer. Drag Folia Bridge into Applications, then reopen.'
+        ? 'Couldn’t auto-install — opened the installer. Drag theBAE Bridge into Applications, then reopen.'
         : (res.error || 'Update failed'),
       { error: true },
     );
