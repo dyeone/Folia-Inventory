@@ -202,7 +202,7 @@ async function osPrintNow(dataUrls, { pageSize = '4in 6in' } = {}) {
 async function printPdfBytes(bytes, dest, showToast, what = 'label') {
   if (dest === 'bridge') {
     if (!(await bridgeOnlineNow())) {
-      showToast?.('Shipping desk printer is offline — is the Mac app running? (Or switch the printer to "This iPad".)', 5000);
+      showToast?.('Shipping desk printer is offline — is the printer station on? (Or switch the printer to "This iPad".)', 5000);
       return false;
     }
     const res = await printPdfViaBridge({
@@ -287,7 +287,7 @@ export async function printBoxSlip(box, dest, showToast) {
   try {
     if (dest === 'bridge' || dest === 'document') {
       if (!(await bridgeOnlineNow())) {
-        showToast?.('Shipping desk printer is offline — is the Mac app running? (Or switch slips to "This iPad".)', 5000);
+        showToast?.('Shipping desk printer is offline — is the printer station on? (Or switch slips to "This iPad".)', 5000);
         return false;
       }
       let bytes = null;
@@ -339,7 +339,7 @@ export async function printBoxTag(box, dest, showToast) {
     const pdf = buildBoxLabelPdf([box]);
     if (dest === 'bridge') {
       if (!(await bridgeOnlineNow())) {
-        showToast?.('Shipping desk printer is offline — is the Mac app running? (Or switch the printer to "This iPad".)', 5000);
+        showToast?.('Shipping desk printer is offline — is the printer station on? (Or switch the printer to "This iPad".)', 5000);
         return false;
       }
       const res = await printPdfViaBridge({
@@ -382,7 +382,7 @@ export async function printItemLabels(items, dest, showToast) {
     const { buildItemLabelPdf } = await import('../labels/itemLabelPdf.js');
     if (dest === 'bridge') {
       if (!(await bridgeOnlineNow())) {
-        showToast?.('Label printer is offline — is the Mac app running? (Or switch plant labels to "This iPad".)', 5000);
+        showToast?.('Label printer is offline — is the printer station on? (Or switch plant labels to "This iPad".)', 5000);
         return false;
       }
       for (let i = 0; i < items.length; i += LABELS_PER_JOB) {
@@ -468,7 +468,7 @@ export async function printTestTag(dest, showToast, isCancelled) {
     const pdf = await buildTestTagPdf(dest === 'bridge' ? 'via the shipping desk (Mac)' : 'via this iPad');
     if (dest === 'bridge') {
       if (!(await bridgeOnlineNow())) {
-        showToast?.('Shipping desk printer is offline — is the Mac app running?', 4500);
+        showToast?.('Shipping desk printer is offline — is the printer station on?', 4500);
         return false;
       }
       const res = await printPdfViaBridge({
@@ -495,7 +495,7 @@ export async function printTestLabel(dest, showToast, isCancelled) {
     const pdf = await buildTestLabelPdf(destName);
     if (dest === 'bridge') {
       if (!(await bridgeOnlineNow())) {
-        showToast?.('Shipping desk printer is offline — is the Mac app running?', 4500);
+        showToast?.('Shipping desk printer is offline — is the printer station on?', 4500);
         return false;
       }
       const res = await printPdfViaBridge({

@@ -63,7 +63,7 @@ async function pollPrintJob(jobId, isCancelled = () => false, { timeoutMs = 35_0
     if (job.status === 'done') return job.result || {};
     if (job.status === 'failed') throw new Error(job.error || 'Print failed at the bridge');
   }
-  throw new Error('Print timed out — is the Folia Bridge (Mac app) running?');
+  throw new Error('Print timed out — is the printer station (Folia Bridge) on?');
 }
 
 // ── Plain-async bridge print (for code outside React, e.g. labelPdf.js) ──
