@@ -14,7 +14,7 @@ export function apiBase(value) {
 export async function sessionHeaders(settings) {
   const saved = (await chrome.storage.local.get(SESSION_KEY))[SESSION_KEY];
   if (!saved?.token || saved.apiBase !== apiBase(settings.apiBase) || saved.userId !== settings.userId) {
-    throw new Error('Sign in to Folia in the extension Settings');
+    throw new Error('Sign in to theBAE in the extension Settings');
   }
   return { Authorization: `Bearer ${saved.token}` };
 }

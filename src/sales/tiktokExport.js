@@ -20,7 +20,7 @@ const TEMPLATE_URL = '/tiktok-flowers-template.xlsx';
 // its own photo URL. ABSOLUTE prod URL on purpose: Seller Center fetches
 // it from TikTok's side, so a relative path or localhost origin would 404
 // there even though the preview here looked fine.
-export const DEFAULT_PRODUCT_IMAGE = 'https://folia-inventory.vercel.app/tiktok-product-image.png';
+export const DEFAULT_PRODUCT_IMAGE = 'https://thebae-inventory.vercel.app/tiktok-product-image.png';
 const TEMPLATE_SHEET = 'Template';
 const HEADER_ROW = 2;     // 0-based; Excel row 3 holds the column titles
 const DATA_START_ROW = 6; // 0-based; Excel rows 1–6 are template chrome

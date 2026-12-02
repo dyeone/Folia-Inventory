@@ -35,7 +35,7 @@ function Label({ box }) {
 
   return (
     <div
-      className="folia-label bg-white border border-gray-300 flex flex-col items-center justify-between text-center"
+      className="thebae-label bg-white border border-gray-300 flex flex-col items-center justify-between text-center"
       style={{ width: '2in', height: '1in', padding: '0.08in', boxSizing: 'border-box' }}
     >
       <div className="text-[9pt] leading-tight text-gray-900 font-medium truncate w-full">
@@ -88,8 +88,8 @@ export function BoxLabelSheet({ boxes, onClose, showToast }) {
   }
 
   return createPortal(
-    <div className="fixed inset-0 z-50 bg-gray-100 overflow-auto folia-label-sheet">
-      <div className="folia-no-print sticky top-0 bg-white border-b border-gray-200 px-4 py-3 flex items-center gap-2">
+    <div className="fixed inset-0 z-50 bg-gray-100 overflow-auto thebae-label-sheet">
+      <div className="thebae-no-print sticky top-0 bg-white border-b border-gray-200 px-4 py-3 flex items-center gap-2">
         <h2 className="text-base font-semibold text-gray-900">
           Box labels <span className="text-gray-400 font-normal">· {boxes.length} {boxes.length === 1 ? 'box' : 'boxes'} · 2″ × 1″</span>
         </h2>
@@ -107,25 +107,25 @@ export function BoxLabelSheet({ boxes, onClose, showToast }) {
           </button>
         </div>
       </div>
-      <div className="p-4 flex flex-wrap gap-2 justify-center folia-label-grid">
+      <div className="p-4 flex flex-wrap gap-2 justify-center thebae-label-grid">
         {boxes.map(box => <Label key={box.id} box={box} />)}
       </div>
       <style>{`
         @media print {
-          .folia-no-print { display: none !important; }
-          body > *:not(.folia-label-sheet) { display: none !important; }
-          .folia-label-sheet {
+          .thebae-no-print { display: none !important; }
+          body > *:not(.thebae-label-sheet) { display: none !important; }
+          .thebae-label-sheet {
             position: static !important;
             overflow: visible !important;
             background: white !important;
             padding: 0 !important;
           }
-          .folia-label-grid {
+          .thebae-label-grid {
             display: block !important;
             gap: 0 !important;
             padding: 0 !important;
           }
-          .folia-label {
+          .thebae-label {
             width: 2in !important;
             height: 1in !important;
             margin: 0 !important;
@@ -135,7 +135,7 @@ export function BoxLabelSheet({ boxes, onClose, showToast }) {
             page-break-inside: avoid !important;
             break-inside: avoid !important;
           }
-          .folia-label:last-child {
+          .thebae-label:last-child {
             page-break-after: auto !important;
             break-after: auto !important;
           }

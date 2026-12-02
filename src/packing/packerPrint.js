@@ -13,7 +13,7 @@ import { getPdfjs } from './pdfjsLoader.js';
 // printer in that sheet the first time; iPadOS remembers it afterwards.
 //
 // The alternative destination is the shipping desk's 4×6 label printer via the
-// Folia Bridge (Mac app) — the same durable print queue the Shipping tab uses.
+// theBAE Bridge (printer station) — the same durable print queue the Shipping tab uses.
 
 // ── destination preferences (per device — they describe hardware plugged
 //    into THIS iPad, so localStorage, not app_settings) ────────────────────

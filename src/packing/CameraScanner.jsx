@@ -380,12 +380,12 @@ export function CameraScanner({ onScan, onClose }) {
               {/* Sweeping laser line — hidden during success flash so
                   it doesn't compete visually with the checkmark. */}
               {!success && (
-                <div className="folia-scan-line absolute left-2 right-2 h-[2px] bg-emerald-400 shadow-[0_0_12px_2px_rgba(52,211,153,0.85)]" />
+                <div className="thebae-scan-line absolute left-2 right-2 h-[2px] bg-emerald-400 shadow-[0_0_12px_2px_rgba(52,211,153,0.85)]" />
               )}
 
               {/* Success: green flood + checkmark pop. */}
               {success && (
-                <div className="folia-scan-success absolute inset-0 flex items-center justify-center rounded-lg bg-emerald-500/40 backdrop-blur-[1px]">
+                <div className="thebae-scan-success absolute inset-0 flex items-center justify-center rounded-lg bg-emerald-500/40 backdrop-blur-[1px]">
                   <Check className="w-16 h-16 text-white drop-shadow-lg" strokeWidth={3} />
                 </div>
               )}
@@ -471,22 +471,22 @@ export function CameraScanner({ onScan, onClose }) {
           Inline so the component is self-contained — no global CSS to
           remember to update when this view is removed. */}
       <style>{`
-        @keyframes folia-scan-sweep {
+        @keyframes thebae-scan-sweep {
           0%   { top: 0;    opacity: 0; }
           10%  { opacity: 1; }
           90%  { opacity: 1; }
           100% { top: 100%; opacity: 0; }
         }
-        .folia-scan-line {
-          animation: folia-scan-sweep 1.6s ease-in-out infinite;
+        .thebae-scan-line {
+          animation: thebae-scan-sweep 1.6s ease-in-out infinite;
         }
-        @keyframes folia-scan-success-pop {
+        @keyframes thebae-scan-success-pop {
           0%   { opacity: 0; transform: scale(0.7); }
           40%  { opacity: 1; transform: scale(1.05); }
           100% { opacity: 1; transform: scale(1); }
         }
-        .folia-scan-success {
-          animation: folia-scan-success-pop 0.25s ease-out;
+        .thebae-scan-success {
+          animation: thebae-scan-success-pop 0.25s ease-out;
         }
       `}</style>
     </div>,

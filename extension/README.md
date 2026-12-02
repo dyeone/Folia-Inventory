@@ -1,14 +1,14 @@
-# Folia Label Helper (Chrome extension)
+# theBAE Label Helper (Chrome extension)
 
-Drives Palmstreet's USPS label-purchase flow from a Folia work queue.
+Drives Palmstreet's USPS label-purchase flow from a theBAE work queue.
 Reads the box weight from a USB postal scale, captures the shipping
-label + packing slip PDFs, and syncs the tracking number back to Folia
+label + packing slip PDFs, and syncs the tracking number back to theBAE
 Inventory — all without manually retyping anything.
 
 ## Sign in
 
-Version 0.6.11 requires a real Folia session. In extension Settings, enter the
-HTTPS API origin and your existing Folia username/password, then click **Sign in**.
+Version 0.6.11+ requires a real theBAE session. In extension Settings, enter the
+HTTPS API origin and your existing theBAE username/password, then click **Sign in**.
 The user ID is filled automatically. Passwords are never saved; the signed token
 stays in device-local extension storage and expires after 12 hours. Sign in again
 when requested. API settings still sync between devices, but credentials do not.
@@ -28,7 +28,7 @@ The extension automates this 8-step Palmstreet sequence per order:
 7. Capture the **shipping label** PDF
 8. Capture the **packing slip** PDF
 
-After that, it POSTs the tracking number + both PDFs to Folia, where
+After that, it POSTs the tracking number + both PDFs to theBAE, where
 they show up on the box in the Packing tab. A separate **Sync tracking
 only** mode skips the click sequence and just reads tracking numbers
 already visible on the page — useful for orders you've labeled manually.
@@ -36,13 +36,13 @@ already visible on the page — useful for orders you've labeled manually.
 ### Push tracking → Palmstreet (reverse direction)
 
 When you buy labels outside Palmstreet (e.g. Shippo/Pirate Ship) and
-import them into Folia, use the **Has tracking** tab → **Add tracking →
+import them into theBAE, use the **Has tracking** tab → **Add tracking →
 Palmstreet**. For each selected box it:
 
 1. Searches the orders list by **recipient name**
 2. Selects the matching order
 3. Opens the add-tracking form (optional step), picks USPS (optional)
-4. Types the tracking number Folia already has for that box
+4. Types the tracking number theBAE already has for that box
 5. Saves
 
 The queue comes from `GET /api/shipments?action=with-tracking` (boxes
@@ -52,9 +52,9 @@ ones are skipped so the flow fits Palmstreet's actual UI.
 
 ## Install
 
-**With the Folia Bridge Mac app (recommended on the streaming Mac).** The
+**With the theBAE Bridge Mac app (recommended on the streaming Mac).** The
 app ships a copy of this folder and mirrors it to
-`~/Library/Application Support/Folia Bridge/chrome-extension` on every
+`~/Library/Application Support/theBAE Bridge/chrome-extension` on every
 launch. In the app's **Chrome extension** card click **Install in Chrome**:
 Chrome opens its extensions page and Finder shows the folder. Turn on
 **Developer mode** (top right) → **Load unpacked** → drag that folder into
@@ -88,19 +88,19 @@ the extension's card still works too.
 Open the extension → click ⚙︎ to open Settings. You'll fill in three
 groups: API, selectors, scale.
 
-### Folia API
+### theBAE API
 
 | Field | What |
 |---|---|
 | API base URL | e.g. `https://your-app.vercel.app` (no trailing slash) |
 
 The API host must be covered by `host_permissions` in `manifest.json`
-(production `folia-inventory.vercel.app` and `*.vercel.app` previews are).
+(production `thebae-inventory.vercel.app` and `*.vercel.app` previews are).
 Chrome CORS-checks any fetch from the background worker to a host outside
 that list, and every call then fails with a bare "Failed to fetch". If the
 API ever moves to a custom domain, add it there and bump the version. The
 API also answers CORS for `chrome-extension://` origins as a fallback.
-| User ID | From the Folia app: DevTools → Application → Local Storage → `session-current-user` → copy `id` |
+| User ID | From the theBAE app: DevTools → Application → Local Storage → `session-current-user` → copy `id` |
 
 ### Palmstreet selectors
 
@@ -157,7 +157,7 @@ prompts you to type the weight (or uses the configured default).
 
 1. Open Palmstreet in the active tab.
 2. Click the extension icon. The popup fetches the queue of USPS boxes
-   waiting for labels from Folia.
+   waiting for labels from theBAE.
 3. Uncheck any boxes you don't want to process.
 4. Click **Buy + sync selected** to run the full 8-step flow per box,
    or **Sync tracking only** to just scrape tracking numbers from the
@@ -168,9 +168,9 @@ prompts you to type the weight (or uses the configured default).
 To push externally-bought tracking numbers into Palmstreet instead,
 switch to the **Has tracking** tab and click **Add tracking →
 Palmstreet** (searches each order by recipient name and fills in the
-tracking number Folia already stored).
+tracking number theBAE already stored).
 
-After purchase, the box on Folia's Packing tab shows tracking + a
+After purchase, the box on theBAE's Packing tab shows tracking + a
 **Label** download button (signed URL to Storage) + a **Slip** button.
 
 ## Live overlay (streamer widget)
@@ -212,7 +212,7 @@ backlog at once.
 
 **Viewer count calibration.** Palmstreet's dashboard wording for the viewer
 count isn't known until seen on a real broadcast. If the panel shows “—”
-for viewers, open the Show board (`#show-board=<brand>` in Folia), find the
+for viewers, open the Show board (`#show-board=<brand>` in theBAE), find the
 number in the `raw` sample, and paste a matching pattern with one capture
 group into *Viewer count pattern* in the options page (for example
 `(\d+)\s*watching`). No reload needed.
@@ -222,7 +222,7 @@ brand user; only badged buyers and their lifetime totals are returned) and
 refreshes every 10 minutes. Position, size, collapsed state, and mute persist
 per Chrome profile.
 
-## How tracking lands in Folia
+## How tracking lands in theBAE
 
 ```
 POST /api/shipments
@@ -239,7 +239,7 @@ POST /api/shipments
 
 The server uploads both PDFs to the `shipping-labels` Storage bucket and
 upserts a `shipments` row tagged `carrierCode = palmstreet`. The
-PackingView in Folia picks this up on its next refresh.
+PackingView in theBAE picks this up on its next refresh.
 
 ## Troubleshooting
 
@@ -255,7 +255,7 @@ PackingView in Folia picks this up on its next refresh.
   an `<a>` with an href. It might be a button that triggers download.
   In that case the current capture method won't work; report back so we
   can add a download-interception path.
-- **PDFs aren't appearing in Folia** — the `shipping-labels` Storage
+- **PDFs aren't appearing in theBAE** — the `shipping-labels` Storage
   bucket might not exist. Create it (private) in Supabase Dashboard →
   Storage → New bucket. The tracking number is saved either way.
 

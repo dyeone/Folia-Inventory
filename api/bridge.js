@@ -3,7 +3,7 @@ import { wrap, methodNotAllowed } from './_lib/respond.js';
 import { sweepLiveShows } from './settings.js';
 import { randomBytes } from 'node:crypto';
 
-// Routes the local Folia Bridge talks to. The bridge polls outbound from
+// Routes the local theBAE Bridge talks to. The bridge polls outbound from
 // the operator's Mac because it can't accept inbound from Vercel (mixed
 // content + NAT). Three actions:
 //
@@ -249,7 +249,7 @@ async function health(req, res) {
 // build is a one-row bump, no API redeploy:
 //
 //   { version: "0.2.2",
-//     url:     "https://…/Folia Bridge-0.2.2-universal.dmg",
+//     url:     "https://…/thebae-bridge-0.2.32-universal.dmg",
 //     notes:   "What changed in this build" }
 //
 // When no row exists yet, every field comes back null and the app treats

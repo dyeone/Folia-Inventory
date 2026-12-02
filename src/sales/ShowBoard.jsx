@@ -302,7 +302,7 @@ export function ShowBoard({ brandId, brands = [], onSwitchBrand, onClose }) {
         <div className="flex-1 flex flex-col items-center justify-center gap-3 text-center px-8">
           <div className="text-3xl font-bold text-gray-300">No live show right now</div>
           <div className="text-gray-500 max-w-md">
-            {error || 'Start streaming with the Palmstreet dashboard open in Chrome — the Folia Label Helper extension feeds this board automatically.'}
+            {error || 'Start streaming with the Palmstreet dashboard open in Chrome — the theBAE Label Helper extension feeds this board automatically.'}
           </div>
         </div>
       ) : (

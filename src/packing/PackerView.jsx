@@ -2971,7 +2971,7 @@ function FinalStep({ assignedTracking, onScanLabel, onPrintLabel, onPrintTag, on
 function GoodJobOverlay({ info }) {
   return (
     <div className="fixed inset-0 z-[70] bg-emerald-600 text-white flex flex-col items-center justify-center px-6 text-center pt-safe pb-safe">
-      <div className="folia-goodjob">
+      <div className="thebae-goodjob">
         <PackageCheck className="w-24 h-24 mx-auto mb-4" strokeWidth={1.5} />
       </div>
       <h1 className="text-4xl font-extrabold">Good job! 🎉</h1>
@@ -2981,12 +2981,12 @@ function GoodJobOverlay({ info }) {
       </p>
       <p className="text-sm text-emerald-200/80 mt-6">Returning to boxes…</p>
       <style>{`
-        @keyframes folia-goodjob-pop {
+        @keyframes thebae-goodjob-pop {
           0%   { opacity: 0; transform: scale(0.6); }
           50%  { transform: scale(1.08); }
           100% { opacity: 1; transform: scale(1); }
         }
-        .folia-goodjob { animation: folia-goodjob-pop 0.4s ease-out; }
+        .thebae-goodjob { animation: thebae-goodjob-pop 0.4s ease-out; }
       `}</style>
     </div>
   );

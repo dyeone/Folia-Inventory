@@ -1,4 +1,4 @@
-// Popup orchestrator. Pulls the work queue from Folia (boxes that still
+// Popup orchestrator. Pulls the work queue from theBAE (boxes that still
 // need USPS labels), lets the operator pick which to process, then
 // drives the content script through the 8-step Palmstreet flow for each.
 
@@ -148,14 +148,14 @@ async function refreshScaleStatus() {
   if (!('hid' in navigator)) {
     $('scaleLabel').textContent = 'Scale: WebHID not available'; return;
   }
-  const devices = await window.FoliaScale.listPaired();
+  const devices = await window.TheBaeScale.listPaired();
   $('scaleLabel').textContent = devices.length
     ? `Scale: ${devices[0].productName || 'paired'}`
     : 'Scale: not paired (open Settings)';
 }
 
 async function readScaleNow() {
-  const oz = await window.FoliaScale.readOnceOz({ timeoutMs: 2500 });
+  const oz = await window.TheBaeScale.readOnceOz({ timeoutMs: 2500 });
   if (oz == null) {
     $('scaleLabel').textContent = 'Scale: no reading';
     return;
@@ -167,7 +167,7 @@ async function readScaleNow() {
 async function pickWeight(box, settings) {
   // Prefer a fresh scale reading. Fall back to the last manual entry,
   // then the configured default, then a prompt.
-  let oz = await window.FoliaScale.readOnceOz({ timeoutMs: 1500 }).catch(() => null);
+  let oz = await window.TheBaeScale.readOnceOz({ timeoutMs: 1500 }).catch(() => null);
   if (oz != null && oz > 0) {
     lastWeightOz = oz;
     return oz;
@@ -260,7 +260,7 @@ async function runQueue(op) {
 
     try {
       if (op === 'push') {
-        // Tracking is already recorded in Folia — type it into Palmstreet.
+        // Tracking is already recorded in theBAE — type it into Palmstreet.
         const r = await sendTab(tab.id, { type: 'pushTracking', payload: { box } });
         if (!r.ok) throw new Error(r.error);
         await addPushed(box.shipmentBoxId); // drop it from the queue next reload

@@ -505,7 +505,7 @@ export const api = {
   getRates: ({ shipmentBoxId, dims, weightOz, services }) =>
     request('/shipstation', { method: 'POST', body: { action: 'get-rates', shipmentBoxId, dims, weightOz, services } }),
 
-  // Bridge — durable job queue between web app and the local Folia Bridge
+  // Bridge — durable job queue between web app and the local theBAE Bridge
   // that drives Palmstreet via ADB. See api/bridge.js + bridge/index.js.
   bridgeEnqueue: ({ jobAction, payload }) =>
     request('/bridge', { method: 'POST', body: { action: 'enqueue', jobAction, payload } }).then(r => r.job),

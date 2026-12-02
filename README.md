@@ -1,4 +1,4 @@
-# Folia Inventory
+# theBAE Inventory
 
 Internal plant inventory management system built with React + Vite, backed by Supabase via Vercel serverless API routes.
 

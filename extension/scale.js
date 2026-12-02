@@ -98,4 +98,4 @@ async function readOnceOz({ timeoutMs = 1500 } = {}) {
 }
 
 // Expose to the popup + options pages via a tiny global.
-window.FoliaScale = { pair, open, listPaired, readOnceOz };
+window.TheBaeScale = { pair, open, listPaired, readOnceOz };

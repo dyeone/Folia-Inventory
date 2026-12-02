@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../api.js';
 
-// One-click direct printing through the local Folia Bridge (the Mac app).
+// One-click direct printing through the local theBAE Bridge (the printer station).
 //
 // Instead of popping the browser's print dialog, the web builds the label PDF
 // (jsPDF, exactly as before), base64-encodes it, and enqueues a `print` job on
@@ -63,14 +63,14 @@ async function pollPrintJob(jobId, isCancelled = () => false, { timeoutMs = 35_0
     if (job.status === 'done') return job.result || {};
     if (job.status === 'failed') throw new Error(job.error || 'Print failed at the bridge');
   }
-  throw new Error('Print timed out — is the printer station (Folia Bridge) on?');
+  throw new Error('Print timed out — is the printer station (theBAE Bridge) on?');
 }
 
 // ── Plain-async bridge print (for code outside React, e.g. labelPdf.js) ──
 // The hook above is for sheets that live in the component tree; these two let
 // any module print through the same durable queue without a React context.
 
-// Is the local Folia Bridge (Mac app) reachable right now? One-shot, never
+// Is the local theBAE Bridge (printer station) reachable right now? One-shot, never
 // throws — callers use it to decide bridge-vs-browser before a one-off print.
 export async function bridgeOnlineNow() {
   try {
