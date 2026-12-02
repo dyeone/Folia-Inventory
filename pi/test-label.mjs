@@ -51,7 +51,7 @@ function testPdf(wPt, hPt, lines) {
 const stamp = new Date().toLocaleString('en-US', { dateStyle: 'short', timeStyle: 'short' });
 const pdf = size === '4x6'
   ? testPdf(288, 432, [
-    { size: 22, x: 20, y: 380, text: 'FOLIA TEST LABEL' },
+    { size: 22, x: 20, y: 380, text: 'theBAE TEST LABEL' },
     { size: 14, x: 20, y: 350, text: '4 x 6 shipping printer' },
     { size: 11, x: 20, y: 320, text: `Queue: ${queue}` },
     { size: 11, x: 20, y: 302, text: `Station: ${hostname()}` },
@@ -59,18 +59,18 @@ const pdf = size === '4x6'
     { size: 11, x: 20, y: 60, text: 'Border should sit just inside the label.' },
   ])
   : testPdf(144, 72, [
-    { size: 13, x: 10, y: 46, text: 'FOLIA TEST' },
+    { size: 13, x: 10, y: 46, text: 'theBAE TEST' },
     { size: 8, x: 10, y: 32, text: `2x1 - ${queue}` },
     { size: 7, x: 10, y: 20, text: stamp },
   ]);
 
-const dir = mkdtempSync(join(tmpdir(), 'folia-test-label-'));
+const dir = mkdtempSync(join(tmpdir(), 'thebae-test-label-'));
 try {
   const pdfPath = join(dir, 'test.pdf');
   writeFileSync(pdfPath, pdf);
   const tsplPath = join(dir, 'test.tspl');
   writeFileSync(tsplPath, await pdfToTspl(pdfPath, { media: `Custom.${size}in`, density }));
-  const out = execFileSync('lp', ['-d', queue, '-o', 'raw', '-t', `folia-test-${size}`, tsplPath], { encoding: 'utf8' });
+  const out = execFileSync('lp', ['-d', queue, '-o', 'raw', '-t', `thebae-test-${size}`, tsplPath], { encoding: 'utf8' });
   console.log(out.trim());
 } finally {
   rmSync(dir, { recursive: true, force: true });

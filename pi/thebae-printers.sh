@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# folia-printers — find the Phomemo D530 Pro printers on USB and set up the
+# thebae-printers — find the Phomemo D530 Pro printers on USB and set up the
 # two print queues the bridge prints to:
 #
 #   Shipping_label  → the 4×6 shipping-label printer
@@ -10,20 +10,20 @@
 # queue is tied to its printer's USB serial number, so it doesn't matter which
 # USB port a printer is plugged into.
 #
-# Usage:  sudo folia-printers          set up (or redo) the queues
-#         sudo folia-printers --test   just print a test label on each
+# Usage:  sudo thebae-printers          set up (or redo) the queues
+#         sudo thebae-printers --test   just print a test label on each
 
 set -euo pipefail
 
 SHIP_Q=Shipping_label
 LABEL_Q=Box_labels
-CONF=/etc/folia-bridge/bridge.env
-APP_DIR=/opt/folia-bridge
+CONF=/etc/thebae-bridge/bridge.env
+APP_DIR=/opt/thebae-bridge
 
 say()  { printf '%s\n' "$*"; }
 fail() { printf '\n✗ %s\n' "$*" >&2; exit 1; }
 
-[ "$(id -u)" -eq 0 ] || fail "Run it with sudo:  sudo folia-printers"
+[ "$(id -u)" -eq 0 ] || fail "Run it with sudo:  sudo thebae-printers"
 
 have_tty() { { : </dev/tty; } 2>/dev/null; }
 ask() { # ask "question" → the answer, read from the keyboard even when piped
@@ -64,8 +64,8 @@ find_d530() {
 serial_of() { printf '%s' "$1" | sed -n 's/.*[?&]serial=\([^&]*\).*/\1/p'; }
 
 make_queue() { # name uri description
-  lpadmin -p "$1" -E -v "$2" -m raw -D "$3" -L "Folia printer station" -o printer-is-shared=false 2>/dev/null \
-    || lpadmin -p "$1" -E -v "$2" -D "$3" -L "Folia printer station" -o printer-is-shared=false
+  lpadmin -p "$1" -E -v "$2" -m raw -D "$3" -L "theBAE printer station" -o printer-is-shared=false 2>/dev/null \
+    || lpadmin -p "$1" -E -v "$2" -D "$3" -L "theBAE printer station" -o printer-is-shared=false
   cupsenable "$1" 2>/dev/null || true
   cupsaccept "$1" 2>/dev/null || true
   say "  ✓ $1 → printer serial $(serial_of "$2")"
@@ -80,11 +80,11 @@ case "${#FOUND[@]}" in
   0)
     say "  Printers the Pi can see on USB:"
     lpinfo --include-schemes usb -v 2>/dev/null | sed 's/^/    /' || true
-    fail "No D530 Pro found. Plug both printers into the Pi's USB ports, turn them on, then run:  sudo folia-printers"
+    fail "No D530 Pro found. Plug both printers into the Pi's USB ports, turn them on, then run:  sudo thebae-printers"
     ;;
   1)
     say "  Found one: serial $(serial_of "${FOUND[0]}")"
-    have_tty || fail "Run this from a terminal so it can ask which printer that is:  sudo folia-printers"
+    have_tty || fail "Run this from a terminal so it can ask which printer that is:  sudo thebae-printers"
     while :; do
       a=$(ask "  Is it the 4×6 SHIPPING printer (s) or the 2×1 STICKER printer (l)? ")
       case "$a" in
@@ -95,7 +95,7 @@ case "${#FOUND[@]}" in
     ;;
   2)
     say "  Found two: serials $(serial_of "${FOUND[0]}") and $(serial_of "${FOUND[1]}")"
-    have_tty || fail "Run this from a terminal so it can tell the two printers apart:  sudo folia-printers"
+    have_tty || fail "Run this from a terminal so it can tell the two printers apart:  sudo thebae-printers"
     say "  To tell them apart:"
     ask "    1. Unplug the USB cable of the 2×1 STICKER printer (leave the 4×6 one in), then press Enter " >/dev/null
     NOW=()
@@ -104,7 +104,7 @@ case "${#FOUND[@]}" in
       [ "${#NOW[@]}" -eq 1 ] && break
       sleep 1
     done
-    [ "${#NOW[@]}" -eq 1 ] || fail "Still seeing ${#NOW[@]} printers. Run  sudo folia-printers  again and unplug only the sticker printer."
+    [ "${#NOW[@]}" -eq 1 ] || fail "Still seeing ${#NOW[@]} printers. Run  sudo thebae-printers  again and unplug only the sticker printer."
     SHIP_URI=${NOW[0]}
     for u in "${FOUND[@]}"; do [ "$u" != "$SHIP_URI" ] && LABEL_URI=$u; done
     ask "    2. Plug the sticker printer back in, then press Enter " >/dev/null
@@ -116,7 +116,7 @@ case "${#FOUND[@]}" in
     [ "${#NOW[@]}" -ge 2 ] || say "  ⚠ the sticker printer isn't back yet — its queue is set up anyway and will print once it's plugged in"
     ;;
   *)
-    fail "Found ${#FOUND[@]} D530 printers — this station expects two (4×6 + 2×1). Unplug the extras and run  sudo folia-printers  again."
+    fail "Found ${#FOUND[@]} D530 printers — this station expects two (4×6 + 2×1). Unplug the extras and run  sudo thebae-printers  again."
     ;;
 esac
 

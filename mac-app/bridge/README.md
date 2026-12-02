@@ -1,4 +1,4 @@
-# Folia Bridge
+# theBAE Bridge
 
 Standalone local app that runs on the operator's Mac and drives the
 Palmstreet Android phone via ADB. Decoupled from the inventory system on
@@ -7,15 +7,15 @@ inbound port, no tunnel, no cert juggling, no LAN setup.
 
 ```
 ┌─────────────────┐        ┌──────────────┐        ┌────────────┐
-│  Folia (Vercel) │ ◀── HTTPS poll ── │  Bridge (Mac) │ ─adb→ │ Android    │
+│ theBAE (Vercel) │ ◀── HTTPS poll ── │  Bridge (Mac) │ ─adb→ │ Android    │
 └─────────────────┘                   └──────────────┘        └────────────┘
 ```
 
 ## Quick start (one command)
 
 ```bash
-git clone https://github.com/dyeone/Folia-Inventory.git
-cd Folia-Inventory/mac-app/bridge && ./setup.sh <BRIDGE_TOKEN>
+git clone https://github.com/dyeone/theBAE-Inventory.git
+cd theBAE-Inventory/mac-app/bridge && ./setup.sh <BRIDGE_TOKEN>
 ```
 
 `setup.sh` handles everything — installs Homebrew deps, sets up
@@ -24,7 +24,7 @@ ADB port forward, and starts the bridge. It's idempotent, so you can
 re-run it any time the phone reboots or the u2 server dies.
 
 Generate `<BRIDGE_TOKEN>` by running this in your browser console
-while signed in to https://folia-inventory.vercel.app/ :
+while signed in to https://thebae-inventory.vercel.app/ :
 
 ```js
 fetch('/api/bridge?action=generate-token', {
@@ -55,13 +55,13 @@ a time** to avoid jobs racing between them.
    Wireless ADB is disabled in the current bridge — the cable doubles
    as power and as the ADB transport. (Wireless previously caused
    mid-sale dropouts when WiFi got crowded.)
-5. **Generate a bridge token.** Open the Folia web app, sign in, and
+5. **Generate a bridge token.** Open the theBAE web app, sign in, and
    POST to `/api/bridge?action=generate-token` (this gets wired into a
    settings button in Phase 3). The response contains a one-time
    `token` — copy it now; it's not recoverable.
 6. **Create `bridge/.env`**:
    ```
-   FOLIA_API_URL=https://foliainventory.vercel.app
+   THEBAE_API_URL=https://thebae-inventory.vercel.app
    BRIDGE_TOKEN=<paste the token>
    # BRIDGE_DEVICE=<adb-serial>     # only if multiple devices are connected
    # POLL_MS=500
@@ -131,8 +131,8 @@ supports it.
 Output looks like:
 
 ```
-Folia bridge starting
-  api    https://foliainventory.vercel.app
+theBAE bridge starting
+  api    https://thebae-inventory.vercel.app
   device (default adb device)
   poll   500ms
   adb    1 device(s): RFCT80XYZ device

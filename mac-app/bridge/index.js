@@ -1,11 +1,11 @@
-// Folia Bridge — local poller that drives an Android phone via ADB.
+// theBAE Bridge — local poller that drives an Android phone via ADB.
 //
-// Runs on the operator's Mac during a live sale. Polls the Folia API
+// Runs on the operator's Mac during a live sale. Polls the theBAE API
 // (Vercel) for jobs and executes them against a tethered Android phone.
 // Outbound HTTPS only — no inbound ports, no tunnel, no certs.
 //
 // Required env (read from bridge/.env or the shell):
-//   FOLIA_API_URL    e.g. https://foliainventory.vercel.app
+//   THEBAE_API_URL    e.g. https://thebae-inventory.vercel.app
 //   BRIDGE_TOKEN     long-lived token from /api/bridge?action=generate-token
 // Optional env:
 //   BRIDGE_DEVICE    adb serial when multiple devices are connected
@@ -45,7 +45,8 @@ if (existsSync(envPath)) {
   }
 }
 
-const API_URL = (process.env.FOLIA_API_URL || '').replace(/\/$/, '');
+// FOLIA_API_URL: the Folia-era name, still read so an old .env keeps working.
+const API_URL = (process.env.THEBAE_API_URL || process.env.FOLIA_API_URL || '').replace(/\/$/, '');
 const TOKEN = process.env.BRIDGE_TOKEN || '';
 const DEVICE = process.env.BRIDGE_DEVICE || '';
 const POLL_MS = parseInt(process.env.POLL_MS || '50', 10);
@@ -77,7 +78,7 @@ const BRIDGE_BRAND = (process.env.BRIDGE_BRAND || '').toLowerCase().trim();
 const WATCH_FLAG = resolve(here, '.watch-live');
 
 if (!API_URL || !TOKEN) {
-  console.error('Missing FOLIA_API_URL or BRIDGE_TOKEN. Create bridge/.env (see README).');
+  console.error('Missing THEBAE_API_URL or BRIDGE_TOKEN. Create bridge/.env (see README).');
   process.exit(1);
 }
 
@@ -1084,7 +1085,7 @@ async function printLabel(payload, brandId) {
   const copies = Math.max(1, Math.min(50, parseInt(payload.copies, 10) || 1));
   const bytes = resolvePdfBytes(payload);
 
-  const file = resolve(tmpdir(), `folia-print-${randomUUID()}.pdf`);
+  const file = resolve(tmpdir(), `thebae-print-${randomUUID()}.pdf`);
   const tsplFile = PRINT_LANGUAGE === 'tspl' ? file.replace(/\.pdf$/, '.tspl') : null;
   writeFileSync(file, bytes);
   try {
@@ -1109,7 +1110,7 @@ async function printLabel(payload, brandId) {
         args.push('-o', `media=${payload.media}`);
       }
     }
-    args.push('-t', `folia-${payload.role || 'label'}`);
+    args.push('-t', `thebae-${payload.role || 'label'}`);
     args.push(tsplFile || file);
 
     // Clear any disabled/rejecting state left by a prior USB hiccup so this job
@@ -1126,7 +1127,7 @@ async function printLabel(payload, brandId) {
       // a bad -d, "The printer is not responding", etc.). Surface it, and nudge
       // toward the Printers panel when the destination itself is the problem.
       const reason = (e.stderr || e.message || 'lp failed').trim();
-      const where = PRINT_LANGUAGE === 'tspl' ? 'on the printer station run: sudo folia-printers' : 'the Mac app → Printers';
+      const where = PRINT_LANGUAGE === 'tspl' ? 'on the printer station run: sudo thebae-printers' : 'the Mac app → Printers';
       const hint = !printer
         ? ` — no printer configured (set one: ${where})`
         : /unknown|no such|not found|do not exist|bad/i.test(reason)
@@ -1375,7 +1376,7 @@ async function pollOnce() {
 }
 
 async function main() {
-  console.log(`Folia bridge starting`);
+  console.log(`theBAE bridge starting`);
   console.log(`  api    ${API_URL}`);
   console.log(`  role   ${BRIDGE_ROLE || 'all (print + palmstreet)'}`);
   console.log(`  brand  ${BRIDGE_BRAND || 'all brands'}`);

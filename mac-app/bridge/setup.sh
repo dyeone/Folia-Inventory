@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Folia Bridge — one-shot setup + run.
+# theBAE Bridge — one-shot setup + run.
 #
 # Idempotent. Safe to re-run.
 #
@@ -10,7 +10,7 @@
 # What it does, in order:
 #   1. Installs node, android-platform-tools, python via Homebrew if missing
 #   2. Confirms an ADB device is plugged in (waits for user if not)
-#   3. Writes bridge/.env with FOLIA_API_URL + BRIDGE_TOKEN
+#   3. Writes bridge/.env with THEBAE_API_URL + BRIDGE_TOKEN
 #   4. Installs the uiautomator2 Python lib (one-time)
 #   5. Pushes the u2 server jar to the phone (one-time per phone)
 #   6. Launches the u2 server on the phone if not already running
@@ -20,7 +20,7 @@
 
 set -euo pipefail
 
-API_URL="${FOLIA_API_URL:-https://folia-inventory.vercel.app}"
+API_URL="${THEBAE_API_URL:-https://thebae-inventory.vercel.app}"
 BRIDGE_TOKEN="${1:-${BRIDGE_TOKEN:-}}"
 
 SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
@@ -34,7 +34,7 @@ if [ -z "$BRIDGE_TOKEN" ]; then
 
 Missing BRIDGE_TOKEN.
 
-Generate one in the browser console while signed in to Folia:
+Generate one in the browser console while signed in to theBAE:
 
   fetch('/api/bridge?action=generate-token', {
     method: 'POST',
@@ -81,7 +81,7 @@ echo "  ✓ $DEVICE"
 # ─── 3. bridge/.env ────────────────────────────────────────────────────────
 step "Writing bridge/.env"
 cat > .env <<EOF
-FOLIA_API_URL=$API_URL
+THEBAE_API_URL=$API_URL
 BRIDGE_TOKEN=$BRIDGE_TOKEN
 EOF
 echo "  ✓ $(pwd)/.env"

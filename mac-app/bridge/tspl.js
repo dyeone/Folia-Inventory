@@ -165,7 +165,7 @@ function orient(page, labelW, labelH) {
 // page prints at its own size.
 export async function pdfToTspl(pdfPath, { media, density, speed, gapMm, copies } = {}) {
   const label = parseMedia(media);
-  const dir = mkdtempSync(join(tmpdir(), 'folia-tspl-'));
+  const dir = mkdtempSync(join(tmpdir(), 'thebae-tspl-'));
   try {
     const pages = await renderPages(pdfPath, dir, 'p', DPI);
     if (!pages.length) throw new Error('the label PDF has no pages');

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Folia Bridge — single-command USB start.
+# theBAE Bridge — single-command USB start.
 #
 # Delegates device prep to reconnect.sh (finds USB serial, sets the
 # tcp:9008 forward, verifies u2), then pins BRIDGE_DEVICE and execs
@@ -19,10 +19,11 @@ fi
 # time) fill in anything still missing — they never override values that
 # arrived via .env or the environment (the mac-app injects the operator's
 # config as env vars before running this script).
+# FOLIA_API_URL is the Folia-era name for THEBAE_API_URL; an old config still counts.
 if [ -f "$DIR/builtin.env" ]; then
-  _CFG_URL="${FOLIA_API_URL:-}"; _CFG_TOKEN="${BRIDGE_TOKEN:-}"
+  _CFG_URL="${THEBAE_API_URL:-${FOLIA_API_URL:-}}"; _CFG_TOKEN="${BRIDGE_TOKEN:-}"
   set -a; . "$DIR/builtin.env"; set +a
-  [ -n "$_CFG_URL" ]   && export FOLIA_API_URL="$_CFG_URL"
+  [ -n "$_CFG_URL" ]   && export THEBAE_API_URL="$_CFG_URL"
   [ -n "$_CFG_TOKEN" ] && export BRIDGE_TOKEN="$_CFG_TOKEN"
 fi
 
