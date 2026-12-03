@@ -65,20 +65,23 @@ echo "  ✓ $SVC_USER"
 
 # ─── 3. Code ────────────────────────────────────────────────────────────────
 step "Fetching the bridge ($BRANCH)"
+# The checkout belongs to $SVC_USER; git refuses to work in another user's
+# repository ("dubious ownership") unless told it's safe — as root here.
+rgit() { git -c safe.directory="$APP_DIR" -C "$APP_DIR" "$@"; }
 if [ -d "$APP_DIR/.git" ]; then
-  git -C "$APP_DIR" config remote.origin.fetch "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH"
+  rgit config remote.origin.fetch "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH"
   echo "$BRANCH" > "$APP_DIR/.git/thebae-branch"
 else
   rm -rf "$APP_DIR"
   git clone -q --depth 1 --filter=blob:none --sparse --branch "$BRANCH" "$REPO_URL" "$APP_DIR"
-  git -C "$APP_DIR" sparse-checkout set mac-app/bridge pi
+  rgit sparse-checkout set mac-app/bridge pi
   echo "$BRANCH" > "$APP_DIR/.git/thebae-branch"
 fi
 chown -R "$SVC_USER:$SVC_USER" "$APP_DIR"
 runuser -u "$SVC_USER" -- env HOME="$APP_DIR" bash "$APP_DIR/pi/update.sh" || true
 chmod 755 "$APP_DIR/pi/thebae-printers.sh" "$APP_DIR/pi/update.sh"
 ln -sf "$APP_DIR/pi/thebae-printers.sh" /usr/local/bin/thebae-printers
-echo "  ✓ $(git -C "$APP_DIR" log -1 --format='%h %s' | cut -c1-70)"
+echo "  ✓ $(rgit log -1 --format='%h %s' | cut -c1-70)"
 
 # ─── 4. Settings ────────────────────────────────────────────────────────────
 step "Writing settings ($CONF)"
