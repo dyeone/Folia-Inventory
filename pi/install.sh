@@ -217,6 +217,7 @@ Done — this Pi now prints every theBAE label job.
   Test labels:       sudo thebae-printers --test
   Restart bridge:    sudo systemctl restart thebae-bridge
 
-Important: on every Mac running theBAE Bridge, set "This machine's role" to
-Palmstreet (phone only), so the Macs stop taking print jobs.
+Important: stop the Macs from taking print jobs. On the Mac with the phone,
+set "This machine's role" to Palmstreet. On a Mac that only printed, stop
+its bridge (don't set it to Palmstreet: with no phone it can't do phone jobs).
 EOF
