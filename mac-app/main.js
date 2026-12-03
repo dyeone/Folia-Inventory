@@ -16,7 +16,7 @@ const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
 const { BridgeRunner } = require('./bridge-runner.js');
 const { checkForUpdate } = require('./updater.js');
-const { downloadAndInstall } = require('./installer.js');
+const { downloadAndInstall, reopenAfterExit } = require('./installer.js');
 const { readManifestVersion, syncExtension } = require('./extension-sync.js');
 const { migrateLegacySettings } = require('./legacy-migrate.js');
 
@@ -31,10 +31,24 @@ const LEGACY_EXTENSION_DIR = path.join(LEGACY_USER_DATA, 'chrome-extension');
 const OLD_API_BASE = 'https://folia-inventory.vercel.app';
 const NEW_API_BASE = 'https://app.thebae.live';
 
+// Quit and start again from `bundle` (see reopenAfterExit for why not
+// app.relaunch()).
+function relaunchFrom(bundle) {
+  try {
+    reopenAfterExit(bundle);
+  } catch (e) {
+    console.error('[relaunch] could not schedule the reopen:', e.message);
+    app.relaunch();
+  }
+  app.exit(0);
+}
+
 // 1. A Folia-era app updates itself by swapping the new build into its own
-//    "Folia Bridge.app" path. Rename the bundle once and relaunch from the new
-//    name — before anything starts, since paths into the bundle (the bridge,
-//    the extension) are fixed at launch. Any failure: just keep running.
+//    "Folia Bridge.app" path. Its own relaunch then fails (it looks for the
+//    old program files), so the operator opens the app once by hand. Rename
+//    the bundle then and start again from the new name — before anything
+//    starts, since paths into the bundle (the bridge, the extension) are
+//    fixed at launch. Any failure: just keep running.
 function renameLegacyBundle() {
   if (!app.isPackaged) return false;
   const bundle = currentAppBundle();
@@ -47,8 +61,7 @@ function renameLegacyBundle() {
     console.error('[rename] could not rename the app bundle:', e.message);
     return false;
   }
-  app.relaunch({ execPath: path.join(target, 'Contents', 'MacOS', path.basename(app.getPath('exe'))) });
-  app.exit(0);
+  relaunchFrom(target);
   return true;
 }
 
@@ -743,8 +756,7 @@ ipcMain.handle('app:install-update', async (_e, url) => {
     await downloadAndInstall({ url, targetApp: currentAppBundle(), onProgress: send });
     send({ phase: 'relaunching' });
     await runner?.stop();          // clean bridge shutdown before we restart
-    app.relaunch();
-    app.exit(0);
+    relaunchFrom(currentAppBundle());
     return { ok: true };
   } catch (e) {
     // Auto-install failed — hand the operator the DMG (if we got it) or the
