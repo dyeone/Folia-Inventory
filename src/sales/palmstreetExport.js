@@ -91,7 +91,7 @@ function variationCells(item) {
 // the empty cell. The file ships in this app's public/ folder — a stable
 // public URL, no signed-URL expiry to rot inside an exported CSV.
 const DEFAULT_IMAGE_BY_BRAND = {
-  bae: 'https://thebae-inventory.vercel.app/bae-mystery-tile.png',
+  bae: 'https://app.thebae.live/bae-mystery-tile.png',
 };
 
 // The Image URL cell: every photo of the plant, cover first (For Sale tab,

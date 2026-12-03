@@ -13,7 +13,7 @@
   "host_permissions": [
     "https://*.palmstreet.app/*",
     "https://*.palmstreet.com/*",
-    "https://thebae-inventory.vercel.app/*",
+    "https://app.thebae.live/*",
     "https://folia-inventory.vercel.app/*",
     "https://*.vercel.app/*"
   ],

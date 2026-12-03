@@ -5,7 +5,7 @@
 // Outbound HTTPS only — no inbound ports, no tunnel, no certs.
 //
 // Required env (read from bridge/.env or the shell):
-//   THEBAE_API_URL    e.g. https://thebae-inventory.vercel.app
+//   THEBAE_API_URL    e.g. https://app.thebae.live
 //   BRIDGE_TOKEN     long-lived token from /api/bridge?action=generate-token
 // Optional env:
 //   BRIDGE_DEVICE    adb serial when multiple devices are connected

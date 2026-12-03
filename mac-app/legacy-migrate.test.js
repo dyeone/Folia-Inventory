@@ -6,7 +6,7 @@ const path = require('node:path');
 const { migrateLegacySettings } = require('./legacy-migrate.js');
 
 const OLD = 'https://folia-inventory.vercel.app';
-const NEW = 'https://thebae-inventory.vercel.app';
+const NEW = 'https://app.thebae.live';
 
 function dirs() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'legacy-migrate-'));

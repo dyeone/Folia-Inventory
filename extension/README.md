@@ -95,7 +95,7 @@ groups: API, selectors, scale.
 | API base URL | e.g. `https://your-app.vercel.app` (no trailing slash) |
 
 The API host must be covered by `host_permissions` in `manifest.json`
-(production `thebae-inventory.vercel.app` and `*.vercel.app` previews are).
+(production `app.thebae.live` and `*.vercel.app` previews are).
 Chrome CORS-checks any fetch from the background worker to a host outside
 that list, and every call then fails with a bare "Failed to fetch". If the
 API ever moves to a custom domain, add it there and bump the version. The

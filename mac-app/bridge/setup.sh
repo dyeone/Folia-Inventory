@@ -20,7 +20,7 @@
 
 set -euo pipefail
 
-API_URL="${THEBAE_API_URL:-https://thebae-inventory.vercel.app}"
+API_URL="${THEBAE_API_URL:-https://app.thebae.live}"
 BRIDGE_TOKEN="${1:-${BRIDGE_TOKEN:-}}"
 
 SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"

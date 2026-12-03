@@ -27,7 +27,7 @@ APP_DIR=/opt/thebae-bridge
 CONF_DIR=/etc/thebae-bridge
 CONF=$CONF_DIR/bridge.env
 SVC_USER=thebae-bridge
-DEFAULT_API_URL="https://thebae-inventory.vercel.app"
+DEFAULT_API_URL="https://app.thebae.live"
 SETUP_FILE=""
 
 while [ $# -gt 0 ]; do

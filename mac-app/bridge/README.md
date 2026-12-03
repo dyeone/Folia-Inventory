@@ -24,7 +24,7 @@ ADB port forward, and starts the bridge. It's idempotent, so you can
 re-run it any time the phone reboots or the u2 server dies.
 
 Generate `<BRIDGE_TOKEN>` by running this in your browser console
-while signed in to https://thebae-inventory.vercel.app/ :
+while signed in to https://app.thebae.live/ :
 
 ```js
 fetch('/api/bridge?action=generate-token', {
@@ -61,7 +61,7 @@ a time** to avoid jobs racing between them.
    `token` — copy it now; it's not recoverable.
 6. **Create `bridge/.env`**:
    ```
-   THEBAE_API_URL=https://thebae-inventory.vercel.app
+   THEBAE_API_URL=https://app.thebae.live
    BRIDGE_TOKEN=<paste the token>
    # BRIDGE_DEVICE=<adb-serial>     # only if multiple devices are connected
    # POLL_MS=500
@@ -132,7 +132,7 @@ Output looks like:
 
 ```
 theBAE bridge starting
-  api    https://thebae-inventory.vercel.app
+  api    https://app.thebae.live
   device (default adb device)
   poll   500ms
   adb    1 device(s): RFCT80XYZ device

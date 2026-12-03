@@ -8,12 +8,12 @@ import { SESSION_KEY, sessionHeaders } from './api-auth.js';
 // direct access to the stored session token.
 chrome.storage.local.setAccessLevel?.({ accessLevel: 'TRUSTED_CONTEXTS' });
 
-// Folia → theBAE: the app moved to thebae-inventory.vercel.app (the old
+// Folia → theBAE: the app moved to app.thebae.live (the old
 // address still answers). Point a saved Folia-era address at the new one and
 // carry the signed-in session along — the session is signed by the same
 // deployment, so it's valid on either address and nobody signs in again.
 const OLD_API_BASE = 'https://folia-inventory.vercel.app';
-const NEW_API_BASE = 'https://thebae-inventory.vercel.app';
+const NEW_API_BASE = 'https://app.thebae.live';
 (async () => {
   try {
     const { apiBase } = await chrome.storage.sync.get('apiBase');

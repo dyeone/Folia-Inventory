@@ -45,7 +45,7 @@ setting() { # setting KEY [LEGACY_KEY]
 TOKEN=$(setting BRIDGE_TOKEN)
 API_URL=$(setting THEBAE_API_URL FOLIA_API_URL)
 # The old web address still works, but new installs use the new one.
-[ "$API_URL" = "https://folia-inventory.vercel.app" ] && API_URL="https://thebae-inventory.vercel.app"
+[ "$API_URL" = "https://folia-inventory.vercel.app" ] && API_URL="https://app.thebae.live"
 [ -n "$TOKEN" ] || fail "No theBAE Bridge settings on this Mac. Run this on the Mac that runs theBAE Bridge."
 
 # One SSH connection for both steps, so the Pi's password is asked once.
@@ -55,7 +55,7 @@ SSH=(ssh -o ControlMaster=auto -o "ControlPath=$CTL" -o ControlPersist=300 -o St
 
 echo "→ Connecting to $TARGET"
 # 1. Hand over the settings (private file, deleted by the installer).
-printf 'THEBAE_API_URL=%s\nBRIDGE_TOKEN=%s\n' "${API_URL:-https://thebae-inventory.vercel.app}" "$TOKEN" \
+printf 'THEBAE_API_URL=%s\nBRIDGE_TOKEN=%s\n' "${API_URL:-https://app.thebae.live}" "$TOKEN" \
   | "${SSH[@]}" "$TARGET" 'umask 077; cat > ~/.thebae-bridge-setup.env'
 unset TOKEN
 

@@ -53,7 +53,7 @@ SB_URL="$(grep '^SUPABASE_URL=' "$ENV_FILE" | head -1 | cut -d= -f2- | tr -d '"'
 SB_KEY="$(grep '^SUPABASE_SERVICE_ROLE_KEY=' "$ENV_FILE" | head -1 | cut -d= -f2- | tr -d '"')"
 [ -n "$SB_URL" ] && [ -n "$SB_KEY" ] || { echo "✗ SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY missing from $ENV_FILE"; exit 1; }
 REPO="$(gh repo view --json nameWithOwner -q .nameWithOwner)"
-API_BASE="${THEBAE_API_URL:-https://thebae-inventory.vercel.app}"
+API_BASE="${THEBAE_API_URL:-https://app.thebae.live}"
 
 # ── 0.5 bake the built-in bridge config into the bundle ───────────────
 # bridge/builtin.env ships inside the app (extraResources), so a fresh Mac

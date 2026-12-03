@@ -29,7 +29,7 @@ const execFileP = promisify(execFile);
 const LEGACY_USER_DATA = path.join(app.getPath('appData'), 'folia-bridge-mac');
 const LEGACY_EXTENSION_DIR = path.join(LEGACY_USER_DATA, 'chrome-extension');
 const OLD_API_BASE = 'https://folia-inventory.vercel.app';
-const NEW_API_BASE = 'https://thebae-inventory.vercel.app';
+const NEW_API_BASE = 'https://app.thebae.live';
 
 // 1. A Folia-era app updates itself by swapping the new build into its own
 //    "Folia Bridge.app" path. Rename the bundle once and relaunch from the new
