@@ -17,7 +17,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { execFile } = require('node:child_process');
+const { execFile, spawn } = require('node:child_process');
 const { promisify } = require('node:util');
 
 const execFileP = promisify(execFile);
@@ -113,4 +113,26 @@ async function downloadAndInstall({ url, targetApp, onProgress }) {
   }
 }
 
-module.exports = { downloadDmg, withMountedApp, swapInPlace, downloadAndInstall };
+// Reopen the app from its bundle once this process has quit, by asking
+// LaunchServices (`open`) to start whatever the bundle holds now.
+//
+// Electron's app.relaunch() can't do this. It re-runs the program and helper
+// files at the paths this process started from, and after the bundle is
+// renamed (Folia Bridge.app → theBAE Bridge.app) or replaced by a build
+// whose files are named differently those paths are gone, so the app just
+// quits. The shell waits for this process to exit first (30 s at most) so
+// `open` doesn't hand the request to the copy that is still quitting.
+const REOPEN_SCRIPT =
+  'i=0; while kill -0 "$1" 2>/dev/null && [ "$i" -lt 150 ]; do sleep 0.2; i=$((i+1)); done; exec "$2" "$3"';
+
+function reopenAfterExit(bundle, { pid = process.pid, opener = '/usr/bin/open' } = {}) {
+  const child = spawn('/bin/sh', ['-c', REOPEN_SCRIPT, 'thebae-reopen', String(pid), opener, bundle], {
+    detached: true,
+    stdio: 'ignore',
+  });
+  child.on('error', () => {});
+  child.unref();
+  return child;
+}
+
+module.exports = { downloadDmg, withMountedApp, swapInPlace, downloadAndInstall, reopenAfterExit };
