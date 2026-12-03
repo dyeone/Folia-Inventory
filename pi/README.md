@@ -29,9 +29,15 @@ driver sends (`mac-app/bridge/tspl.js`). The CUPS queues on the Pi are raw.
    - **unplug the 2×1 sticker printer** for a moment, so it knows which
      printer is which, then plug it back in
    - print a test label on each printer
-4. **On every Mac running theBAE Bridge**, set *This machine's role* to
-   **Palmstreet** (phone only). Otherwise a Mac keeps taking print jobs for
-   printers that are no longer plugged into it, and those labels never print.
+4. **Once the Pi has printed its test labels, stop the Macs from printing:**
+   - a Mac that drives the Palmstreet phone → set *This machine's role* to
+     **Palmstreet** (phone only);
+   - a Mac that only printed (role **Printer**) → stop its bridge (Stop in
+     theBAE Bridge, or quit the app). Don't set it to Palmstreet: with no
+     phone attached it would take phone jobs it can't do.
+
+   Otherwise a Mac keeps taking print jobs for printers that are no longer
+   plugged into it, and those labels never print.
 
 Nothing changes on the iPads — they keep printing to **Shipping desk
 printers**.
