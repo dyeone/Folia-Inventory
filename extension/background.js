@@ -1,4 +1,4 @@
-// Background service worker. Centralizes Folia API calls so the
+// Background service worker. Centralizes theBAE API calls so the
 // extension's signed session and the API base URL aren't repeated
 // across pages. Also keeps an UNPACKED install current: see the
 // self-reload section at the bottom.
@@ -7,6 +7,27 @@ import { SESSION_KEY, sessionHeaders } from './api-auth.js';
 // Palmstreet content scripts ask the worker to make requests; they never need
 // direct access to the stored session token.
 chrome.storage.local.setAccessLevel?.({ accessLevel: 'TRUSTED_CONTEXTS' });
+
+// Folia → theBAE: the app moved to app.thebae.live (the old
+// address still answers). Point a saved Folia-era address at the new one and
+// carry the signed-in session along — the session is signed by the same
+// deployment, so it's valid on either address and nobody signs in again.
+const OLD_API_BASE = 'https://folia-inventory.vercel.app';
+const NEW_API_BASE = 'https://app.thebae.live';
+(async () => {
+  try {
+    const { apiBase } = await chrome.storage.sync.get('apiBase');
+    if (typeof apiBase === 'string' && apiBase.trim().replace(/\/+$/, '') === OLD_API_BASE) {
+      await chrome.storage.sync.set({ apiBase: NEW_API_BASE });
+    }
+    const saved = (await chrome.storage.local.get(SESSION_KEY))[SESSION_KEY];
+    if (saved?.apiBase === OLD_API_BASE) {
+      await chrome.storage.local.set({ [SESSION_KEY]: { ...saved, apiBase: NEW_API_BASE } });
+    }
+  } catch (e) {
+    console.warn('[theBAE] could not move the saved web address', e);
+  }
+})();
 
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (!msg?.type?.startsWith('api:')) return false;

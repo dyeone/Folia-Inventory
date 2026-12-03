@@ -14,7 +14,7 @@ import { printTestLabel, printTestTag, printTestSlip } from './packerPrint.js';
 //   'ipad'   → the printer plugged into this iPad (USB) or on Wi-Fi
 //              (AirPrint). Printing opens the iPadOS print sheet; the actual
 //              printer is chosen there the first time and remembered.
-//   'bridge' → the shipping desk's printers via the Folia Bridge (the 4×6
+//   'bridge' → the shipping desk's printers via the theBAE Bridge (the 4×6
 //              shipping printer or the 2×1 item-label printer, by type).
 // Also hosts the burrito wrap flow toggle. Everything is stored per device
 // (localStorage) — see packerPrint.js.
@@ -151,7 +151,7 @@ export function PrinterSettingsSheet({ dests, onDestChange, wrapFlow, onWrapFlow
         <p className="text-sm text-gray-500 mt-4 leading-snug">
           {anyIpad
             ? '“This iPad” opens the iPad’s print screen — pick your printer there the first time; the iPad remembers it. A USB printer only shows up if it supports AirPrint / IPP.'
-            : 'Everything prints at the shipping desk through the Folia Bridge (the Mac app must be running).'}
+            : 'Everything prints at the shipping desk through the theBAE Bridge (the printer station must be on).'}
         </p>
       </div>
     </div>
@@ -181,7 +181,7 @@ function DestSection({
           active={dest === 'bridge'}
           onSelect={() => onDestChange(kind, 'bridge')}
           icon={Monitor}
-          title="Shipping desk (Mac)"
+          title="Shipping desk printers"
           subtitle={bridgeSubtitle}
           status={bridgeOnline === null ? null : bridgeOnline ? 'online' : 'offline'}
         />

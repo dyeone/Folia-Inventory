@@ -5,7 +5,7 @@
 // let an unsigned bundle replace itself — Squirrel.Mac, which every
 // Electron auto-updater drives, refuses to apply an update that doesn't
 // carry a valid code signature. So instead of pretending, we poll the
-// Folia API for the latest published build and, when a newer one exists,
+// theBAE API for the latest published build and, when a newer one exists,
 // hand the operator a Download button. They drag the fresh app over the
 // old one in /Applications — the same manual step, minus the "is there
 // even a new build?" guesswork.
@@ -38,7 +38,7 @@ function compareVersions(a, b) {
 // Never rejects — the caller renders whatever comes back.
 async function checkForUpdate({ apiBase, currentVersion }) {
   if (!apiBase) {
-    return { status: 'unknown', current: currentVersion, reason: 'No FOLIA_API_URL configured yet' };
+    return { status: 'unknown', current: currentVersion, reason: 'No THEBAE_API_URL configured yet' };
   }
   const base = apiBase.replace(/\/+$/, '');
   const url = `${base}/api/bridge?action=mac-version`;

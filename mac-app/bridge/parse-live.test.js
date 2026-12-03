@@ -1,12 +1,12 @@
 // Unit tests for parseLiveSnapshot — fixtures built from the node shapes
 // observed during giveaway debugging (see the live-monitor section of
 // index.js). Run with:
-//   FOLIA_API_URL=http://test BRIDGE_TOKEN=test node --test mac-app/bridge/parse-live.test.js
+//   THEBAE_API_URL=http://test BRIDGE_TOKEN=test node --test mac-app/bridge/parse-live.test.js
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 // index.js validates env at import time; satisfy it before importing.
-process.env.FOLIA_API_URL ||= 'http://test';
+process.env.THEBAE_API_URL ||= 'http://test';
 process.env.BRIDGE_TOKEN ||= 'test';
 process.env.U2_URL ||= 'off';
 const { parseLiveSnapshot } = await import('./index.js');

@@ -32,7 +32,7 @@ export default defineConfig([
     },
   },
   {
-    files: ['api/**/*.js', 'vite-plugin-api.js', 'bridge/**/*.js'],
+    files: ['api/**/*.js', 'vite-plugin-api.js', 'bridge/**/*.js', 'mac-app/bridge/**/*.js', 'pi/**/*.mjs'],
     languageOptions: {
       globals: {
         ...globals.node,

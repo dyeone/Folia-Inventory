@@ -29,7 +29,7 @@ async function downloadDmg(url, onProgress) {
   const resp = await fetch(url, { redirect: 'follow' });
   if (!resp.ok) throw new Error(`download failed (HTTP ${resp.status})`);
   const total = Number(resp.headers.get('content-length')) || 0;
-  const tmp = path.join(os.tmpdir(), `folia-bridge-update-${Date.now()}.dmg`);
+  const tmp = path.join(os.tmpdir(), `thebae-bridge-update-${Date.now()}.dmg`);
   const out = fs.createWriteStream(tmp);
   const reader = resp.body.getReader();
   let received = 0;
@@ -51,7 +51,7 @@ async function downloadDmg(url, onProgress) {
 // Mount the DMG, run fn(pathToMountedApp), always detach. Throws if the DMG
 // holds no .app.
 async function withMountedApp(dmgPath, fn) {
-  const mountPoint = path.join(os.tmpdir(), `folia-bridge-mnt-${Date.now()}`);
+  const mountPoint = path.join(os.tmpdir(), `thebae-bridge-mnt-${Date.now()}`);
   await execFileP('hdiutil', ['attach', dmgPath, '-nobrowse', '-readonly', '-mountpoint', mountPoint]);
   try {
     const appName = fs.readdirSync(mountPoint).find((e) => e.endsWith('.app'));

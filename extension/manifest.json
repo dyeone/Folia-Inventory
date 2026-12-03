@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Folia Label Helper",
-  "version": "0.6.11",
-  "description": "Drive Palmstreet's USPS label flow from a Folia work queue. Reads weight from a USB scale, captures label + slip PDFs, syncs tracking back. Watches the seller live dashboard and logs the whole show (sold lots, prices, bids) for the Mac app's Show monitor. During a live, shows the streamer an on-page overlay: viewers, sales pace, the lot on the block, and VIP buyers (from shipping history) as they join.",
+  "name": "theBAE Label Helper",
+  "version": "0.7.0",
+  "description": "Drive Palmstreet's USPS label flow from a theBAE work queue. Reads weight from a USB scale, captures label + slip PDFs, syncs tracking back. Watches the seller live dashboard and logs the whole show (sold lots, prices, bids) for the Mac app's Show monitor. During a live, shows the streamer an on-page overlay: viewers, sales pace, the lot on the block, and VIP buyers (from shipping history) as they join.",
   "permissions": [
     "storage",
     "activeTab",
@@ -13,12 +13,13 @@
   "host_permissions": [
     "https://*.palmstreet.app/*",
     "https://*.palmstreet.com/*",
+    "https://app.thebae.live/*",
     "https://folia-inventory.vercel.app/*",
     "https://*.vercel.app/*"
   ],
   "action": {
     "default_popup": "popup.html",
-    "default_title": "Folia Label Helper"
+    "default_title": "theBAE Label Helper"
   },
   "options_page": "options.html",
   "background": {

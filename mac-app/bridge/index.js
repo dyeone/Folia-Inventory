@@ -1,11 +1,11 @@
-// Folia Bridge — local poller that drives an Android phone via ADB.
+// theBAE Bridge — local poller that drives an Android phone via ADB.
 //
-// Runs on the operator's Mac during a live sale. Polls the Folia API
+// Runs on the operator's Mac during a live sale. Polls the theBAE API
 // (Vercel) for jobs and executes them against a tethered Android phone.
 // Outbound HTTPS only — no inbound ports, no tunnel, no certs.
 //
 // Required env (read from bridge/.env or the shell):
-//   FOLIA_API_URL    e.g. https://foliainventory.vercel.app
+//   THEBAE_API_URL    e.g. https://app.thebae.live
 //   BRIDGE_TOKEN     long-lived token from /api/bridge?action=generate-token
 // Optional env:
 //   BRIDGE_DEVICE    adb serial when multiple devices are connected
@@ -29,6 +29,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { randomUUID } from 'node:crypto';
+import { pdfToTspl } from './tspl.js';
 
 // ─── Minimal .env loader (no dep) ───────────────────────────────────────────
 const here = dirname(fileURLToPath(import.meta.url));
@@ -44,7 +45,8 @@ if (existsSync(envPath)) {
   }
 }
 
-const API_URL = (process.env.FOLIA_API_URL || '').replace(/\/$/, '');
+// FOLIA_API_URL: the Folia-era name, still read so an old .env keeps working.
+const API_URL = (process.env.THEBAE_API_URL || process.env.FOLIA_API_URL || '').replace(/\/$/, '');
 const TOKEN = process.env.BRIDGE_TOKEN || '';
 const DEVICE = process.env.BRIDGE_DEVICE || '';
 const POLL_MS = parseInt(process.env.POLL_MS || '50', 10);
@@ -76,7 +78,7 @@ const BRIDGE_BRAND = (process.env.BRIDGE_BRAND || '').toLowerCase().trim();
 const WATCH_FLAG = resolve(here, '.watch-live');
 
 if (!API_URL || !TOKEN) {
-  console.error('Missing FOLIA_API_URL or BRIDGE_TOKEN. Create bridge/.env (see README).');
+  console.error('Missing THEBAE_API_URL or BRIDGE_TOKEN. Create bridge/.env (see README).');
   process.exit(1);
 }
 
@@ -87,6 +89,7 @@ if (!API_URL || !TOKEN) {
 // cryptic "more than one device/emulator" message.
 {
   const devices = (() => {
+    if (BRIDGE_ROLE === 'printer') return []; // no phone on a printer-only bridge
     try {
       const out = execFileSync('adb', ['devices'], { encoding: 'utf8' });
       // Rows are "serial\tstatus". Count only fully-attached devices —
@@ -1034,6 +1037,21 @@ const ROLE_PRINTER_ENV = {
   slip: 'SLIP_PRINTER',          // 80mm shipping slips
   document: 'DOCUMENT_PRINTER',  // letter documents / packing lists
 };
+
+// PRINT_LANGUAGE=tspl: this machine has no printer driver (the Raspberry Pi
+// printer station — Phomemo's D530 driver is Mac/Windows only), so the bridge
+// turns each PDF into TSPL itself (tspl.js) and sends it to a raw CUPS queue.
+// Unset (every Mac) = hand the PDF to the queue's driver, as always.
+const PRINT_LANGUAGE = (process.env.PRINT_LANGUAGE || '').toLowerCase().trim();
+// Print darkness per role for TSPL printers, 0–15 (e.g. SHIPPING_DENSITY=2,
+// the setting that stops dense ShipStation labels stalling half way). Blank =
+// the printer's own setting.
+function tsplDensity(role) {
+  const raw = role ? (process.env[`${String(role).toUpperCase()}_DENSITY`] || '').trim() : '';
+  if (!/^\d{1,2}$/.test(raw)) return undefined;
+  const n = Number(raw);
+  return n <= 15 ? n : undefined;
+}
 function resolvePrinter(brandId, { role, printer }) {
   if (printer && typeof printer === 'string') return printer.trim();
   const envName = ROLE_PRINTER_ENV[role];
@@ -1067,21 +1085,33 @@ async function printLabel(payload, brandId) {
   const copies = Math.max(1, Math.min(50, parseInt(payload.copies, 10) || 1));
   const bytes = resolvePdfBytes(payload);
 
-  const file = resolve(tmpdir(), `folia-print-${randomUUID()}.pdf`);
+  const file = resolve(tmpdir(), `thebae-print-${randomUUID()}.pdf`);
+  const tsplFile = PRINT_LANGUAGE === 'tspl' ? file.replace(/\.pdf$/, '.tspl') : null;
   writeFileSync(file, bytes);
   try {
     const args = [];
     if (printer) args.push('-d', printer);
-    args.push('-n', String(copies));
-    // Print at the PDF's native page size — jsPDF already encodes the exact
-    // label/slip dimensions, and the destination's loaded media is expected to
-    // match. Forcing a fit/scale would distort a die-cut label. The web can
-    // still pass an explicit payload.media (e.g. 'Custom.2x1in') when needed.
-    if (payload.media && typeof payload.media === 'string') {
-      args.push('-o', `media=${payload.media}`);
+    if (tsplFile) {
+      // Copies ride inside the TSPL (PRINT 1,n); the raw queue passes the
+      // bytes straight to the printer.
+      writeFileSync(tsplFile, await pdfToTspl(file, {
+        media: typeof payload.media === 'string' ? payload.media : undefined,
+        density: tsplDensity(payload.role),
+        copies,
+      }));
+      args.push('-o', 'raw');
+    } else {
+      args.push('-n', String(copies));
+      // Print at the PDF's native page size — jsPDF already encodes the exact
+      // label/slip dimensions, and the destination's loaded media is expected to
+      // match. Forcing a fit/scale would distort a die-cut label. The web can
+      // still pass an explicit payload.media (e.g. 'Custom.2x1in') when needed.
+      if (payload.media && typeof payload.media === 'string') {
+        args.push('-o', `media=${payload.media}`);
+      }
     }
-    args.push('-t', `folia-${payload.role || 'label'}`);
-    args.push(file);
+    args.push('-t', `thebae-${payload.role || 'label'}`);
+    args.push(tsplFile || file);
 
     // Clear any disabled/rejecting state left by a prior USB hiccup so this job
     // actually prints instead of silently queueing behind a wedged queue.
@@ -1097,10 +1127,11 @@ async function printLabel(payload, brandId) {
       // a bad -d, "The printer is not responding", etc.). Surface it, and nudge
       // toward the Printers panel when the destination itself is the problem.
       const reason = (e.stderr || e.message || 'lp failed').trim();
+      const where = PRINT_LANGUAGE === 'tspl' ? 'on the printer station run: sudo thebae-printers' : 'the Mac app → Printers';
       const hint = !printer
-        ? ' — no printer configured (set one in the Mac app → Printers)'
+        ? ` — no printer configured (set one: ${where})`
         : /unknown|no such|not found|do not exist|bad/i.test(reason)
-          ? ` — printer "${printer}" not found (check the Mac app → Printers)`
+          ? ` — printer "${printer}" not found (check ${where})`
           : '';
       throw new Error(`print failed: ${reason}${hint}`);
     }
@@ -1111,6 +1142,7 @@ async function printLabel(payload, brandId) {
     return { printer: printer || '(default)', copies, bytes: bytes.length, requestId: reqId };
   } finally {
     try { unlinkSync(file); } catch { /* already gone */ }
+    if (tsplFile) { try { unlinkSync(tsplFile); } catch { /* never written */ } }
   }
 }
 
@@ -1344,15 +1376,17 @@ async function pollOnce() {
 }
 
 async function main() {
-  console.log(`Folia bridge starting`);
+  console.log(`theBAE bridge starting`);
   console.log(`  api    ${API_URL}`);
   console.log(`  role   ${BRIDGE_ROLE || 'all (print + palmstreet)'}`);
   console.log(`  brand  ${BRIDGE_BRAND || 'all brands'}`);
-  console.log(`  device ${DEVICE || '(default adb device)'}`);
+  console.log(`  device ${BRIDGE_ROLE === 'printer' ? '(none — printers only)' : DEVICE || '(default adb device)'}`);
+  if (PRINT_LANGUAGE === 'tspl') console.log('  print  TSPL (PDF → printer commands here, raw queues)');
   console.log(`  poll   ${POLL_MS}ms`);
 
-  // Sanity-check ADB up front so config issues surface immediately.
-  try {
+  // Sanity-check ADB up front so config issues surface immediately. A
+  // printer-only bridge (the Pi printer station) has no phone and no adb.
+  if (BRIDGE_ROLE !== 'printer') try {
     const out = await adb('devices');
     const lines = out.split('\n').slice(1).map(l => l.trim()).filter(Boolean);
     if (lines.length === 0) {

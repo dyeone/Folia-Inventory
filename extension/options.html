@@ -2,20 +2,20 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <title>Folia Label Helper — Settings</title>
+    <title>theBAE Label Helper — Settings</title>
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body class="opts">
-    <h1>Folia Label Helper · Settings</h1>
+    <h1>theBAE Label Helper · Settings</h1>
 
     <section>
-      <h2>Folia Inventory API</h2>
+      <h2>theBAE Inventory API</h2>
       <p class="hint">Where the extension fetches the work queue and posts back tracking + PDFs.</p>
 
       <label>
         <span>API base URL</span>
         <input id="apiBase" type="url" placeholder="https://your-app.vercel.app" />
-        <small>e.g. <code>https://folia-inventory.vercel.app</code> · no trailing slash.</small>
+        <small>e.g. <code>https://app.thebae.live</code> · no trailing slash.</small>
       </label>
 
       <label>
@@ -23,8 +23,8 @@
         <input id="userId" type="text" readonly />
         <small>Filled automatically after signing in.</small>
       </label>
-      <label><span>Folia username</span><input id="authUsername" type="text" autocomplete="username" /></label>
-      <label><span>Folia password</span><input id="authPassword" type="password" autocomplete="current-password" /></label>
+      <label><span>theBAE username</span><input id="authUsername" type="text" autocomplete="username" /></label>
+      <label><span>theBAE password</span><input id="authPassword" type="password" autocomplete="current-password" /></label>
       <div class="row"><button id="signIn" type="button">Sign in</button><button id="signOut" type="button">Sign out</button></div>
       <p id="authStatus" class="hint"></p>
       <label>

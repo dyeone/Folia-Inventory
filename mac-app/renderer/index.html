@@ -4,12 +4,12 @@
   <meta charset="utf-8" />
   <meta http-equiv="Content-Security-Policy"
         content="default-src 'self'; style-src 'self' 'unsafe-inline';" />
-  <title>Folia Bridge</title>
+  <title>theBAE Bridge</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
   <header class="app-header">
-    <div class="title">Folia Bridge</div>
+    <div class="title">theBAE Bridge</div>
     <div class="row gap-sm header-meta">
       <span class="muted small" id="version-label"></span>
       <button id="btn-desktop-widget" class="btn btn-text small">Show desktop widget</button>
@@ -98,12 +98,12 @@
         <button id="btn-edit-cfg" class="btn btn-text">Edit</button>
       </div>
       <div id="cfg-view" class="cfg-view">
-        <div class="kv"><div class="k">FOLIA_API_URL</div>   <div class="v" id="cfg-url">—</div></div>
+        <div class="kv"><div class="k">THEBAE_API_URL</div>   <div class="v" id="cfg-url">—</div></div>
         <div class="kv"><div class="k">BRIDGE_TOKEN</div>    <div class="v" id="cfg-token">—</div></div>
         <div class="kv"><div class="k">BRIDGE_DEVICE</div>   <div class="v" id="cfg-device">—</div></div>
       </div>
       <div id="cfg-edit" class="cfg-edit hidden">
-        <label>FOLIA_API_URL<input id="in-url" placeholder="https://your-app.vercel.app" /></label>
+        <label>THEBAE_API_URL<input id="in-url" placeholder="https://app.thebae.live" /></label>
         <label>BRIDGE_TOKEN<input id="in-token" type="password" placeholder="paste token" /></label>
         <div class="actions">
           <button id="btn-save-cfg"   class="btn btn-primary">Save</button>
@@ -180,7 +180,7 @@
         <span id="ext-pill" class="pill pill-gray">checking…</span>
       </div>
       <div class="muted small">
-        Folia Label Helper runs inside Chrome on the Palmstreet seller dashboard:
+        theBAE Label Helper runs inside Chrome on the Palmstreet seller dashboard:
         label buying, show tracking, and the live overlay with VIP alerts. This
         app keeps a copy of it at a fixed folder; Chrome loads it from there
         (“unpacked”). That's one click, once — after that every app update
@@ -209,7 +209,7 @@
         <span id="show-pill" class="pill pill-gray">no show</span>
       </div>
       <div id="show-empty" class="muted small">
-        Follows the live you run in Chrome — the Folia Label Helper extension
+        Follows the live you run in Chrome — the theBAE Label Helper extension
         watches the Palmstreet seller dashboard and logs every sold lot with
         its time, price, buyer, and bid trail. Appears here automatically once
         a show is streaming.

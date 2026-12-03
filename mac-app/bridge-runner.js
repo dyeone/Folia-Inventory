@@ -15,14 +15,14 @@ const os = require('node:os');
 //   'log'   (string)  — every line of bridge stdout/stderr
 //   'state' (object)  — emitted whenever any field above changes
 //
-// Logs are also tee'd to ~/Library/Logs/folia-bridge/bridge.log so the
+// Logs are also tee'd to ~/Library/Logs/thebae-bridge/bridge.log so the
 // operator can grep through them after a long shift.
 
 class BridgeRunner extends EventEmitter {
   constructor({ bridgeDir, configPath }) {
     super();
     this.bridgeDir = bridgeDir;
-    // Where the bridge's config (FOLIA_API_URL, BRIDGE_TOKEN, …) lives. The
+    // Where the bridge's config (THEBAE_API_URL, BRIDGE_TOKEN, …) lives. The
     // caller passes a path in the app's userData dir, which survives app
     // updates — the old behavior kept it in bridgeDir/.env INSIDE the app
     // bundle, so every update wiped it and the operator had to re-enter the
@@ -42,7 +42,7 @@ class BridgeRunner extends EventEmitter {
 
     // Persistent log file — tail-friendly for an operator wanting to
     // diagnose without keeping the app window open.
-    const logDir = path.join(os.homedir(), 'Library', 'Logs', 'folia-bridge');
+    const logDir = path.join(os.homedir(), 'Library', 'Logs', 'thebae-bridge');
     fs.mkdirSync(logDir, { recursive: true });
     this._logFile = path.join(logDir, 'bridge.log');
     this._logStream = fs.createWriteStream(this._logFile, { flags: 'a' });
@@ -140,7 +140,7 @@ class BridgeRunner extends EventEmitter {
       seen.add(p);
       return true;
     });
-    // Inject the persisted config (FOLIA_API_URL, BRIDGE_TOKEN, …) as env
+    // Inject the persisted config (THEBAE_API_URL, BRIDGE_TOKEN, …) as env
     // vars so the bridge gets it without an in-bundle .env. start.sh only
     // sources bridgeDir/.env when that file exists (it no longer does — config
     // lives in userData), and index.js reads these straight from process.env;
@@ -296,7 +296,7 @@ class BridgeRunner extends EventEmitter {
     });
   }
 
-  // Bridge config (FOLIA_API_URL + BRIDGE_TOKEN + optional others). The mac
+  // Bridge config (THEBAE_API_URL + BRIDGE_TOKEN + optional others). The mac
   // app reads + edits this file directly so the operator never has to touch
   // the terminal. Lives at configPath (the app's userData dir) so it survives
   // app updates, not in the app bundle where every update would wipe it.
@@ -331,6 +331,11 @@ class BridgeRunner extends EventEmitter {
         out[k] = v;
       }
     } catch { /* file might not exist yet */ }
+    // Folia-era configs say FOLIA_API_URL; read it as THEBAE_API_URL so an
+    // old file still wins over the baked-in default (and is saved back under
+    // the new name).
+    if (out.FOLIA_API_URL && !out.THEBAE_API_URL) out.THEBAE_API_URL = out.FOLIA_API_URL;
+    delete out.FOLIA_API_URL;
     return out;
   }
 

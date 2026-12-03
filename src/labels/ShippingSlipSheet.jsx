@@ -9,6 +9,7 @@ import { PrintControls, AutoPrintOverlay } from './PrintControls.jsx';
 import { useAutoBridgePrint, printChunked } from './useBridgePrint.js';
 import { buildNigelSlipPdf } from './nigelSlipPdf.js';
 import { isNigelBoxId } from '../packing/platform.js';
+import { brandName } from '../brands.js';
 
 // Per-box shipping slip — what goes inside the package so the customer
 // sees a manifest of what they ordered.
@@ -294,13 +295,22 @@ async function buildPdf(box, loyalty) {
     y += 4;
   }
 
-  // Footer — single line.
+  // Footer — single line, signed by the brand that shipped it.
   pdf.setFont('helvetica', 'bold');
   pdf.setFontSize(9);
   pdf.setTextColor(0);
-  pdf.text('Thank you  ·  Folia Society', SLIP_W_MM / 2, y, { align: 'center' });
+  pdf.text(`Thank you  ·  ${slipSignature()}`, SLIP_W_MM / 2, y, { align: 'center' });
 
   return pdf;
+}
+
+// Who thanks the customer on the slip: theBAE on BAE slips, bae-gin on
+// bae-gin slips. Brand comes from <html data-brand>, like the loyalty block
+// above (buildPdf runs outside React and the box carries no brand).
+const SLIP_SIGNATURE = { bae: 'theBAE', 'bae-gin': 'bae-gin' };
+function slipSignature(brand = document.documentElement.getAttribute('data-brand') || 'bae-gin') {
+  const id = String(brand).toLowerCase();
+  return SLIP_SIGNATURE[id] || brandName(id);
 }
 
 export function ShippingSlipSheet({ box, onClose, showToast }) {

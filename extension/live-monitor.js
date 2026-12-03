@@ -1,6 +1,6 @@
 // Live show monitor — watches the Palmstreet SELLER live dashboard (the
 // Chrome page the operator streams from: OBS status + Gross Earning + LIVE
-// Chat) and keeps one show-state blob on the Folia API (live-show-save).
+// Chat) and keeps one show-state blob on the theBAE API (live-show-save).
 // The Mac app's Show monitor reads that blob and displays the whole show:
 // every sold lot with its time, final price, buyer, and the bid trail.
 //

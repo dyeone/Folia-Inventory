@@ -1,4 +1,4 @@
-/* Folia Bridge dashboard. Light + system-aware dark, tuned to feel native
+/* theBAE Bridge dashboard. Light + system-aware dark, tuned to feel native
    on macOS. Tokens live in :root; the dark block only flips the values. */
 :root {
   --bg: #f5f5f7;

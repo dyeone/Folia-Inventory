@@ -1,8 +1,8 @@
 {
-  "name": "folia-bridge-mac",
+  "name": "thebae-bridge-mac",
   "version": "0.2.31",
   "private": true,
-  "description": "macOS helper app \u2014 wraps the Folia Bridge Node service in a window UI and manages the ADB connection to the operator's Android phone.",
+  "description": "macOS helper app — wraps the theBAE Bridge Node service in a window UI and manages the ADB connection to the operator's Android phone.",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
@@ -10,8 +10,8 @@
     "dist": "electron-builder --mac"
   },
   "build": {
-    "appId": "com.folia.bridge.mac",
-    "productName": "Folia Bridge",
+    "appId": "com.thebae.bridge.mac",
+    "productName": "theBAE Bridge",
     "files": [
       "main.js",
       "preload.js",
@@ -19,6 +19,7 @@
       "updater.js",
       "installer.js",
       "extension-sync.js",
+      "legacy-migrate.js",
       "renderer/**/*"
     ],
     "extraResources": [

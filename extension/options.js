@@ -84,7 +84,7 @@ document.getElementById('signIn').addEventListener('click', async () => {
   try {
     const base = apiBase(document.getElementById('apiBase').value.trim());
     const username = document.getElementById('authUsername').value.trim();
-    if (!username || !password.value) throw new Error('Enter your Folia username and password');
+    if (!username || !password.value) throw new Error('Enter your theBAE username and password');
     const response = await fetch(`${base}/api/auth`, {
       method: 'POST', credentials: 'omit',
       headers: { 'Content-Type': 'application/json' },
@@ -117,7 +117,7 @@ async function refreshScaleStatus() {
     status.className = 'muted';
     return;
   }
-  const devices = await window.FoliaScale.listPaired();
+  const devices = await window.TheBaeScale.listPaired();
   if (devices.length === 0) {
     status.textContent = 'Not paired';
     status.className = 'muted';
@@ -131,8 +131,8 @@ document.getElementById('save').addEventListener('click', save);
 document.getElementById('pairScale').addEventListener('click', async () => {
   const status = document.getElementById('scaleStatus');
   try {
-    const device = await window.FoliaScale.pair();
-    await window.FoliaScale.open(device);
+    const device = await window.TheBaeScale.pair();
+    await window.TheBaeScale.open(device);
     status.textContent = `Paired: ${device.productName || 'HID scale'}`;
     status.className = '';
   } catch (e) {
@@ -143,7 +143,7 @@ document.getElementById('pairScale').addEventListener('click', async () => {
 document.getElementById('testScale').addEventListener('click', async () => {
   const status = document.getElementById('scaleStatus');
   try {
-    const oz = await window.FoliaScale.readOnceOz({ timeoutMs: 2500 });
+    const oz = await window.TheBaeScale.readOnceOz({ timeoutMs: 2500 });
     if (oz == null) {
       status.textContent = 'No reading — make sure the scale is on something';
     } else {

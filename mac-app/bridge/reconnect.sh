@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Folia Bridge — initialize a USB-connected phone for the bridge.
+# theBAE Bridge — initialize a USB-connected phone for the bridge.
 #
 # Runs the same device prep that start.sh does, but standalone so the
 # mac-app "Reconnect phone" button can recover from cable blips, a

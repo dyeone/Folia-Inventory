@@ -7,7 +7,7 @@ import { loadEnv } from 'vite';
 
 export function apiPlugin() {
   return {
-    name: 'folia-api-dev',
+    name: 'thebae-api-dev',
 
     // Expose non-VITE_ env vars from .env.local to the API handlers.
     config({ mode }) {
