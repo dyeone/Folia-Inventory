@@ -524,12 +524,20 @@ function showWindow() {
 }
 
 // ─── Menu bar (tray) ────────────────────────────────────────────────────────
+// The jobs the running bridge takes (BridgeRunner state.role).
+const TRAY_ROLE_TEXT = {
+  all: 'everything (prints + Palmstreet)',
+  printer: 'print jobs only',
+  palmstreet: 'Palmstreet jobs only',
+};
+
 function buildTrayMenu(s = {}) {
   const status = s.lastError
     ? `⚠ ${String(s.lastError).slice(0, 40)}`
     : (s.running && s.phoneConnected) ? 'Running · phone connected'
       : s.running ? 'Running'
         : 'Stopped';
+  const jobs = s.running ? `Takes: ${TRAY_ROLE_TEXT[s.role] || 'everything'}` : 'Takes no jobs (stopped)';
   return Menu.buildFromTemplate([
     { label: 'Open theBAE Bridge', click: showWindow },
     {
@@ -538,6 +546,7 @@ function buildTrayMenu(s = {}) {
     },
     { type: 'separator' },
     { label: status, enabled: false },
+    { label: jobs, enabled: false },
     { label: `Queue: ${s.queued ?? 0}`, enabled: false },
     { type: 'separator' },
     s.running
@@ -664,6 +673,8 @@ ipcMain.handle('bridge:get-state', () => runner.getState());
 ipcMain.handle('live:set-watch', (_e, on) => ({ watching: runner.setWatchLive(!!on) }));
 ipcMain.handle('live:get-watch', () => ({ watching: runner.isWatchLive() }));
 ipcMain.handle('bridge:get-config', () => runner.readEnv());
+// Saving the role restarts a running bridge so it takes effect immediately.
+ipcMain.handle('bridge:set-role', (_e, role) => runner.setRole(typeof role === 'string' ? role : ''));
 ipcMain.handle('bridge:save-config', async (_e, cfg) => {
   runner.writeEnv(cfg);
   return runner.readEnv();

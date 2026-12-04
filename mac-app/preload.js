@@ -14,6 +14,7 @@ contextBridge.exposeInMainWorld('bridge', {
   getState:     () => ipcRenderer.invoke('bridge:get-state'),
   getConfig:    () => ipcRenderer.invoke('bridge:get-config'),
   saveConfig:   (cfg) => ipcRenderer.invoke('bridge:save-config', cfg),
+  setRole:      (role) => ipcRenderer.invoke('bridge:set-role', role),
 
   onLog:   (cb) => ipcRenderer.on('bridge:log',   (_e, line) => cb(line)),
   onState: (cb) => ipcRenderer.on('bridge:state', (_e, state) => cb(state)),

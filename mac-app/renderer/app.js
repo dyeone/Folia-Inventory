@@ -52,6 +52,7 @@ const els = {
   selRole:       $('sel-role'),
   btnSaveRole:   $('btn-save-role'),
   roleResult:    $('role-result'),
+  roleRunning:   $('role-running'),
   printersStatus: $('printers-status'),
   printersResult: $('printers-result'),
   btnRefreshPrinters: $('btn-refresh-printers'),
@@ -83,7 +84,43 @@ function maskToken(t) {
   return `${t.slice(0, 4)}…${t.slice(-4)}`;
 }
 
+// ── Role ─────────────────────────────────────────────────────────────
+// state.role is what the RUNNING bridge takes (fixed when it started);
+// savedRole is the picker's saved value. Mirrors jobsForRole in
+// bridge-runner.js: blank → everything.
+const ROLE_TEXT = {
+  all: 'Everything (prints + Palmstreet)',
+  printer: 'Printing only',
+  palmstreet: 'Palmstreet only',
+};
+const jobsForRole = (v) => {
+  const r = String(v || '').toLowerCase().trim();
+  return !r || r === 'all' ? 'all' : r === 'printer' ? 'printer' : 'palmstreet';
+};
+let lastState = {};
+let savedRole = null; // unknown until the config loads
+
+function renderRole() {
+  const s = lastState;
+  els.roleRunning.replaceChildren();
+  if (!s.running) {
+    els.roleRunning.textContent = 'Bridge stopped — this Mac takes no jobs.';
+    return;
+  }
+  const now = document.createElement('b');
+  now.textContent = ROLE_TEXT[s.role] || ROLE_TEXT.all;
+  els.roleRunning.append('Running now as: ', now);
+  if (savedRole != null && s.role && jobsForRole(savedRole) !== s.role) {
+    const warn = document.createElement('span');
+    warn.className = 'role-mismatch';
+    warn.textContent = ` — saved role is ${ROLE_TEXT[jobsForRole(savedRole)]}; click Restart to switch.`;
+    els.roleRunning.append(warn);
+  }
+}
+
 function applyState(s) {
+  lastState = s || {};
+  renderRole();
   els.bridge.textContent = s.running ? 'running' : 'stopped';
   els.phone.textContent  = s.phoneConnected ? (s.phoneTarget || 'connected') : 'disconnected';
   els.queue.textContent  = String(s.queued ?? 0);
@@ -201,6 +238,8 @@ async function refreshPrinters() {
   const [list, cfg] = await Promise.all([window.printers.list(), window.bridge.getConfig()]);
   const printers = list.printers || [];
   els.selRole.value = (cfg.BRIDGE_ROLE || '').toLowerCase();
+  savedRole = cfg.BRIDGE_ROLE || '';
+  renderRole();
   fillSelect(els.selLabel,    printers, cfg.LABEL_PRINTER || '');
   fillSelect(els.selShipping, printers, cfg.SHIPPING_PRINTER || '');
   fillSelect(els.selSlip,     printers, cfg.SLIP_PRINTER || '');
@@ -227,11 +266,23 @@ async function testPrinter(sel, btn) {
 els.btnSaveRole.addEventListener('click', async () => {
   els.btnSaveRole.disabled = true;
   try {
-    // Merge so URL/token/printers survive. Empty role ('Everything') clears the
-    // key (writeEnv drops empties) → the bridge claims all jobs.
-    const existing = await window.bridge.getConfig();
-    await window.bridge.saveConfig({ ...existing, BRIDGE_ROLE: els.selRole.value });
-    els.roleResult.textContent = 'Saved. Restart the bridge to apply.';
+    // Main saves only the role key and restarts a running bridge, so the new
+    // role applies now instead of at the next Start. Empty = Everything.
+    const wasRunning = !!lastState.running;
+    if (wasRunning) els.roleResult.textContent = 'Saving and restarting the bridge…';
+    const res = await window.bridge.setRole(els.selRole.value);
+    if (!res?.ok) {
+      els.roleResult.textContent = `Couldn’t apply the role: ${res?.error || 'unknown error'}`;
+      return;
+    }
+    savedRole = els.selRole.value;
+    renderRole();
+    const name = ROLE_TEXT[res.saved] || res.saved;
+    els.roleResult.textContent = res.restarted
+      ? `Saved — the bridge restarted as ${name}.`
+      : wasRunning
+        ? `Saved — the bridge already runs as ${name}.`
+        : `Saved. The bridge will run as ${name} when you start it.`;
   } finally {
     els.btnSaveRole.disabled = false;
   }

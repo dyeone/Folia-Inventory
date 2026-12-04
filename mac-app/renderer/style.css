@@ -366,6 +366,9 @@ main {
   word-break: break-all;
 }
 
+.role-running { margin-top: 10px; }
+.role-running .role-mismatch { color: var(--amber); }
+
 .actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .btn {
   -webkit-app-region: no-drag;

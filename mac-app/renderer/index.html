@@ -117,10 +117,12 @@
         <h2>This machine's role</h2>
       </div>
       <div class="muted small">
-        What jobs this Mac's bridge handles. Set this when you run two Macs — one
-        driving the phone for Palmstreet, one attached to the label printers — so
-        they don't steal each other's jobs.
+        What jobs this Mac's bridge handles. With the printer station doing the
+        printing, set the Mac with the phone to <b>Palmstreet only</b> and stop the
+        bridge on any other Mac, so they don't steal each other's jobs. Saving
+        restarts a running bridge with the new role.
       </div>
+      <div id="role-running" class="role-running small"></div>
       <div class="cfg-edit">
         <label>Role
           <select id="sel-role">

@@ -31,9 +31,11 @@ driver sends (`mac-app/bridge/tspl.js`). The CUPS queues on the Pi are raw.
    - print a test label on each printer
 4. **Once the Pi has printed its test labels, stop the Macs from printing:**
    - a Mac that drives the Palmstreet phone → set *This machine's role* to
-     **Palmstreet** (phone only);
-   - a Mac that only printed (role **Printer**) → stop its bridge (Stop in
-     theBAE Bridge, or quit the app). Don't set it to Palmstreet: with no
+     **Palmstreet** (phone only) and click **Save role**. From app 0.2.33 that
+     restarts the bridge with the new role; on older versions also click
+     **Restart**, or the bridge keeps taking print jobs until its next start;
+   - any other Mac (role **Printer** or **Everything**) → stop its bridge (Stop
+     in theBAE Bridge, or quit the app). Don't set it to Palmstreet: with no
      phone attached it would take phone jobs it can't do.
 
    Otherwise a Mac keeps taking print jobs for printers that are no longer

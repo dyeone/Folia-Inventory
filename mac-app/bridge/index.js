@@ -27,7 +27,7 @@ import {
 } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, resolve } from 'node:path';
-import { tmpdir } from 'node:os';
+import { tmpdir, hostname } from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { pdfToTspl } from './tspl.js';
 
@@ -76,6 +76,12 @@ const BRIDGE_BRAND = (process.env.BRIDGE_BRAND || '').toLowerCase().trim();
 // live screen while it exists, so monitoring is OFF (zero extra dumps) by
 // default and can never touch the listing automation unless turned on.
 const WATCH_FLAG = resolve(here, '.watch-live');
+// This computer's name, saved on every finished job (result.host). Every
+// bridge signs in with the same token, so bridge_jobs.claimedBy is the same
+// for all of them — without this a stray bridge on another Mac can't be named.
+const MACHINE = (() => {
+  try { return hostname().replace(/\.local$/i, '') || null; } catch { return null; }
+})();
 
 if (!API_URL || !TOKEN) {
   console.error('Missing THEBAE_API_URL or BRIDGE_TOKEN. Create bridge/.env (see README).');
@@ -1365,6 +1371,15 @@ async function maybeMonitor() {
 
 let consecutiveErrors = 0;
 
+// Tag a job's result with the machine that ran it (see MACHINE). A failed job
+// has no result, so it gets one carrying just the host.
+export function withHost(result, host = MACHINE) {
+  if (!host) return result;
+  if (result == null) return { host };
+  if (typeof result !== 'object' || Array.isArray(result)) return result;
+  return { ...result, host };
+}
+
 async function pollOnce() {
   const { job } = await nextJob();
   if (!job) return false;
@@ -1377,7 +1392,7 @@ async function pollOnce() {
     error = e.message;
   }
   try {
-    await completeJob(job.id, result, error);
+    await completeJob(job.id, withHost(result), error);
     console.log(`[${new Date().toISOString()}] job ${job.id} ${error ? 'FAILED: ' + error : 'done'}`);
   } catch (reportErr) {
     // If we can't report the result, the job will eventually be re-claimed
@@ -1390,6 +1405,7 @@ async function pollOnce() {
 async function main() {
   console.log(`theBAE bridge starting`);
   console.log(`  api    ${API_URL}`);
+  console.log(`  host   ${MACHINE || '(unknown)'}`);
   console.log(`  role   ${BRIDGE_ROLE || 'all (print + palmstreet)'}`);
   console.log(`  brand  ${BRIDGE_BRAND || 'all brands'}`);
   console.log(`  device ${BRIDGE_ROLE === 'printer' ? '(none — printers only)' : DEVICE || '(default adb device)'}`);
