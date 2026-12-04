@@ -2,11 +2,21 @@
 // bright two-note ding when a scan staged the plant, a low double buzz when it
 // didn't, so whoever is scanning a stack of plants knows without looking.
 
-// One note per entry: [frequency Hz, starts at s, lasts s].
+// One note per entry: [frequency Hz, starts at s, lasts s]. Levels are near
+// the top of the range (1 = full scale; a square wave sounds about twice as
+// loud as a sine at the same level) so a cue carries across a busy room.
 export const CUES = {
-  ok:    { wave: 'sine',   level: 0.25, notes: [[1046.5, 0, 0.1], [1568, 0.08, 0.2]] },  // C6 → G6
-  error: { wave: 'square', level: 0.08, notes: [[185, 0, 0.14], [139, 0.18, 0.24]] },   // F#3 → C#3
+  ok:    { wave: 'sine',   level: 0.8,  notes: [[1046.5, 0, 0.1], [1568, 0.08, 0.2]] },  // C6 → G6
+  error: { wave: 'square', level: 0.35, notes: [[185, 0, 0.14], [139, 0.18, 0.24]] },   // F#3 → C#3
 };
+
+// A note's volume over time, as [gain, seconds after the note starts]: 8 ms
+// attack, hold most of the volume for 60% of the note, then fade out. Holding
+// instead of fading straight away is what makes it sound loud.
+const FLOOR = 0.0001; // exponential ramps can't reach 0
+export function envelope(len) {
+  return [[FLOOR, 0], [1, 0.008], [0.4, len * 0.6], [FLOOR, len]];
+}
 
 let ctx = null;
 let makeContext = () => {
@@ -47,10 +57,9 @@ export function playScanSound(kind) {
       const env = c.createGain();
       osc.type = cue.wave;
       osc.frequency.setValueAtTime(freq, start);
-      // Fast attack, then fade out: a clean "ding" instead of a click.
-      env.gain.setValueAtTime(0.0001, start);
-      env.gain.exponentialRampToValueAtTime(1, start + 0.008);
-      env.gain.exponentialRampToValueAtTime(0.0001, start + len);
+      const [[first], ...rest] = envelope(len);
+      env.gain.setValueAtTime(first, start);
+      for (const [gain, t] of rest) env.gain.exponentialRampToValueAtTime(gain, start + t);
       osc.connect(env);
       env.connect(out);
       osc.start(start);

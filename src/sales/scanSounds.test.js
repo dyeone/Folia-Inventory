@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test, beforeEach } from 'node:test';
 import {
-  CUES, playScanSound, primeScanSounds, setAudioContextFactoryForTests,
+  CUES, envelope, playScanSound, primeScanSounds, setAudioContextFactoryForTests,
 } from './scanSounds.js';
 
 // A fake AudioContext that records every note it is asked to play.
@@ -87,6 +87,19 @@ test('priming wakes a context the browser started suspended', () => {
   assert.equal(ctx.state, 'running');
   primeScanSounds();
   assert.equal(ctx.resumed, 1, 'no resume once it is running');
+});
+
+test('cues are loud but never clip', () => {
+  assert.ok(CUES.ok.level >= 0.7 && CUES.ok.level <= 1);
+  assert.ok(CUES.error.level >= 0.3 && CUES.error.level <= 1);
+  for (const len of [0.1, 0.2, 0.24]) {
+    const env = envelope(len);
+    assert.ok(env.every(([g]) => g > 0 && g <= 1), 'exponential ramps need 0 < gain <= 1');
+    assert.deepEqual(env.map(([, t]) => t), [...env.map(([, t]) => t)].sort((a, b) => a - b));
+    assert.equal(env.at(-1)[1], len, 'silent by the end of the note');
+    // Still at 40% volume 60% of the way through: it holds, not just blips.
+    assert.deepEqual(env[2], [0.4, len * 0.6]);
+  }
 });
 
 test('an unknown cue plays nothing', () => {
