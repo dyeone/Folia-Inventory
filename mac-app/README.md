@@ -55,6 +55,12 @@ Developer ID and the `electron-builder` mac signing config.
   u2 server if it died. USB-only; no wireless ADB.
 - **Config**: reads + writes `bridge/.env` so `BRIDGE_URL` and
   `BRIDGE_TOKEN` can be set without `vi`.
+- **This machine's role**: Everything / Printing only / Palmstreet only
+  (`BRIDGE_ROLE`). The bridge reads it once at startup, so **Save role**
+  restarts a running bridge; the card and the menu-bar menu show the role
+  the running bridge actually has.
+- **Which Mac ran a job**: the bridge adds `host` (the computer name) to
+  every finished job's `bridge_jobs.result`, so a stray bridge can be named.
 - **Logs**: every line streams to the window AND is tee'd to
   `~/Library/Logs/thebae-bridge/bridge.log` for diagnosis after the
   fact.

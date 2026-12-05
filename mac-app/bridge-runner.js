@@ -18,8 +18,20 @@ const os = require('node:os');
 // Logs are also tee'd to ~/Library/Logs/thebae-bridge/bridge.log so the
 // operator can grep through them after a long shift.
 
+// The jobs a bridge started with this BRIDGE_ROLE value takes. Mirrors
+// bridge/index.js (blank → asks for 'all') and api/bridge.js roleActionFilter
+// (anything but printer/all → non-print jobs only).
+function jobsForRole(value) {
+  const r = String(value || '').toLowerCase().trim();
+  if (!r || r === 'all') return 'all';
+  if (r === 'printer') return 'printer';
+  return 'palmstreet';
+}
+// What the role picker can save ('' = Everything).
+const SAVED_ROLES = new Set(['', 'printer', 'palmstreet']);
+
 class BridgeRunner extends EventEmitter {
-  constructor({ bridgeDir, configPath }) {
+  constructor({ bridgeDir, configPath, logDir }) {
     super();
     this.bridgeDir = bridgeDir;
     // Where the bridge's config (THEBAE_API_URL, BRIDGE_TOKEN, …) lives. The
@@ -38,11 +50,15 @@ class BridgeRunner extends EventEmitter {
       queued: 0,
       lastError: null,
       lastLogAt: null,
+      // The jobs the RUNNING bridge takes ('all' | 'printer' | 'palmstreet'),
+      // fixed when it started; null while stopped. Can differ from the saved
+      // role, which only applies from the next start.
+      role: null,
     };
 
     // Persistent log file — tail-friendly for an operator wanting to
     // diagnose without keeping the app window open.
-    const logDir = path.join(os.homedir(), 'Library', 'Logs', 'thebae-bridge');
+    logDir = logDir || path.join(os.homedir(), 'Library', 'Logs', 'thebae-bridge');
     fs.mkdirSync(logDir, { recursive: true });
     this._logFile = path.join(logDir, 'bridge.log');
     this._logStream = fs.createWriteStream(this._logFile, { flags: 'a' });
@@ -183,25 +199,26 @@ class BridgeRunner extends EventEmitter {
     const indexJs = path.join(this.bridgeDir, 'index.js');
     const cmd = fs.existsSync(startScript) ? 'bash' : 'node';
     const args = fs.existsSync(startScript) ? [startScript] : [indexJs];
+    const env = this._childEnv();
     this._line(`→ Starting bridge: ${cmd} ${args.join(' ')}`);
     try {
       this.proc = spawn(cmd, args, {
         cwd: this.bridgeDir,
-        env: this._childEnv(),
+        env,
         stdio: ['ignore', 'pipe', 'pipe'],
       });
     } catch (e) {
       this._line(`✗ Spawn failed: ${e.message}`, true);
-      this._setState({ running: false, lastError: e.message });
+      this._setState({ running: false, lastError: e.message, role: null });
       return { ok: false, error: e.message };
     }
-    this._setState({ running: true, lastError: null });
+    this._setState({ running: true, lastError: null, role: jobsForRole(env.BRIDGE_ROLE) });
     this._wireLines(this.proc.stdout, false);
     this._wireLines(this.proc.stderr, true);
     this.proc.on('exit', (code, signal) => {
       this._line(`→ Bridge exited (code=${code} signal=${signal || 'none'})`);
       this.proc = null;
-      this._setState({ running: false, phoneConnected: false });
+      this._setState({ running: false, phoneConnected: false, role: null });
     });
     return { ok: true };
   }
@@ -222,7 +239,8 @@ class BridgeRunner extends EventEmitter {
       const done = (res) => { if (!settled) { settled = true; resolve(res); } };
       // Resolve however the process dies — clean SIGTERM exit or the
       // SIGKILL fallback below (uncatchable, so 'exit' always fires).
-      proc.once('exit', () => done({ ok: true }));
+      let killTimer = null;
+      proc.once('exit', () => { clearTimeout(killTimer); done({ ok: true }); });
       try {
         // SIGTERM asks the bridge to terminate; SIGKILL after 4s is the
         // safety net for a process that's wedged and ignores it.
@@ -231,8 +249,27 @@ class BridgeRunner extends EventEmitter {
         this._line(`✗ Stop failed: ${e.message}`, true);
         return done({ ok: false, error: e.message });
       }
-      setTimeout(() => { try { proc.kill('SIGKILL'); } catch { /* already gone */ } }, 4000);
+      killTimer = setTimeout(() => { try { proc.kill('SIGKILL'); } catch { /* already gone */ } }, 4000);
     });
+  }
+
+  // Save this Mac's role, and restart a running bridge so the new role applies
+  // now. The bridge reads BRIDGE_ROLE once, at startup: before this, saving
+  // "Palmstreet only" changed nothing until the next Start, so a Mac kept
+  // claiming print jobs it was told to leave alone. Only the role key is
+  // written; the baked-in builtin.env values stay out of the machine config.
+  async setRole(role) {
+    const value = String(role ?? '').toLowerCase().trim();
+    if (!SAVED_ROLES.has(value)) return { ok: false, error: `Unknown role "${role}"` };
+    this.writeEnv({ ...this._parseEnvFile(this.envPath()), BRIDGE_ROLE: value });
+    const saved = jobsForRole(this.readEnv().BRIDGE_ROLE);
+    if (!this.proc || this.state.role === saved) {
+      return { ok: true, saved, restarted: false };
+    }
+    this._line(`→ Role changed to ${saved} — restarting the bridge`);
+    await this.stop();
+    const res = this.start();
+    return { ok: !!res.ok, saved, restarted: !!res.ok, error: res.error };
   }
 
   // "Watch live" toggle — a flag file the bridge's poll loop checks. Creating
@@ -354,4 +391,4 @@ class BridgeRunner extends EventEmitter {
   }
 }
 
-module.exports = { BridgeRunner };
+module.exports = { BridgeRunner, jobsForRole };
