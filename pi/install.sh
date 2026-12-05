@@ -126,6 +126,7 @@ fi
 conf_default THEBAE_API_URL "$DEFAULT_API_URL"
 conf_default BRIDGE_ROLE printer          # print jobs only — the phone stays on the Mac
 conf_default PRINT_LANGUAGE tspl          # PDF → TSPL in the bridge, raw queues
+conf_default PRINT_STATION 1              # the printer station: gets labels when they print only here
 conf_default U2_URL off                   # no phone here
 conf_default SHIPPING_PRINTER Shipping_label
 conf_default LABEL_PRINTER Box_labels

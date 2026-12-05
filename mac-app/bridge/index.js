@@ -1043,6 +1043,17 @@ const ROLE_PRINTER_ENV = {
 // turns each PDF into TSPL itself (tspl.js) and sends it to a raw CUPS queue.
 // Unset (every Mac) = hand the PDF to the queue's driver, as always.
 const PRINT_LANGUAGE = (process.env.PRINT_LANGUAGE || '').toLowerCase().trim();
+// Is this the printer station (the Raspberry Pi the label printers plug into)?
+// It says so on every /next. When an admin turns on "Labels print only at the
+// printer station" (Shipping settings), the server hands print jobs to the
+// station alone — a Mac gets none, whatever its role. PRINT_STATION=1 / 0;
+// unset = the Pi's setup (PRINT_LANGUAGE=tspl) is the station, a Mac never is.
+export function isPrintStation(env = process.env) {
+  const raw = String(env.PRINT_STATION ?? '').toLowerCase().trim();
+  if (raw) return ['1', 'true', 'yes'].includes(raw);
+  return String(env.PRINT_LANGUAGE ?? '').toLowerCase().trim() === 'tspl';
+}
+const PRINT_STATION = isPrintStation();
 // Print darkness per role for TSPL printers, 0–15 (e.g. SHIPPING_DENSITY=2,
 // the setting that stops dense ShipStation labels stalling half way). Blank =
 // the printer's own setting.
@@ -1220,11 +1231,12 @@ async function apiCall(path, init = {}) {
 // Default an unset role to 'all' so a single-Mac setup (phone + printers) still
 // claims print jobs. Only OLD bridges (pre-role) send no role at all, and the
 // server deliberately keeps those away from print jobs.
-const nextJob = () =>
-  apiCall(
-    `/api/bridge?action=next&role=${encodeURIComponent(BRIDGE_ROLE || 'all')}` +
-    (BRIDGE_BRAND ? `&brand=${encodeURIComponent(BRIDGE_BRAND)}` : ''),
-  );
+export function nextJobPath({ role = BRIDGE_ROLE, brand = BRIDGE_BRAND, station = PRINT_STATION } = {}) {
+  return `/api/bridge?action=next&role=${encodeURIComponent(role || 'all')}` +
+    (brand ? `&brand=${encodeURIComponent(brand)}` : '') +
+    (station ? '&station=1' : '');
+}
+const nextJob = () => apiCall(nextJobPath());
 const completeJob = (id, result, error) =>
   apiCall('/api/bridge?action=complete', {
     method: 'POST',
@@ -1382,6 +1394,7 @@ async function main() {
   console.log(`  brand  ${BRIDGE_BRAND || 'all brands'}`);
   console.log(`  device ${BRIDGE_ROLE === 'printer' ? '(none — printers only)' : DEVICE || '(default adb device)'}`);
   if (PRINT_LANGUAGE === 'tspl') console.log('  print  TSPL (PDF → printer commands here, raw queues)');
+  if (PRINT_STATION) console.log('  station yes — the printer station (gets labels even when they print only here)');
   console.log(`  poll   ${POLL_MS}ms`);
 
   // Sanity-check ADB up front so config issues surface immediately. A

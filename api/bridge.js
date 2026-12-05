@@ -1,6 +1,9 @@
 import { supabase, requireAdmin, requireBrand, brandIdFromReq, newId, DEFAULT_BRAND } from './_lib/supabase.js';
 import { wrap, methodNotAllowed } from './_lib/respond.js';
 import { sweepLiveShows } from './settings.js';
+import {
+  claimScope, applyScope, isStationParam, stationOnlyFrom, PRINT_ROUTING_ID, PRINT_STATION_ID,
+} from './_lib/printRouting.js';
 import { randomBytes } from 'node:crypto';
 
 // Routes the local theBAE Bridge talks to. The bridge polls outbound from
@@ -99,40 +102,26 @@ async function enqueue(req, res) {
   return res.status(200).json({ job });
 }
 
-// Job routing by bridge role. The queue is one global per-account stream, so
-// when an operator runs two bridges (one driving the phone for Palmstreet, one
-// attached to the label printers) they'd otherwise race for every job — the
-// phone machine grabs a print job it can't fulfil ("unknown action: print"),
-// the printer machine grabs a Palmstreet tap. A bridge declares its role on
-// /next and only claims matching jobs:
-//   'printer'    → ONLY print jobs
-//   'all'        → everything (explicit; a single Mac that has phone + printers)
-//   'palmstreet' → only non-print (adb) jobs
-//   anything else / ABSENT → only non-print jobs
-//
-// The key rule: a print job is only ever handed to a bridge that explicitly
-// asked for it ('printer' or 'all'). Legacy bridges (old code that predates
-// printing) send no role at all, so they fall into the default and are kept
-// away from print jobs — which is exactly what stops an un-updated Palmstreet
-// machine from stealing prints and rejecting them. No update needed on it.
-function roleActionFilter(query, role) {
-  if (role === 'printer') return query.eq('action', 'print');
-  if (role === 'all') return query;
-  return query.neq('action', 'print');
-}
+// Job routing by bridge role (and, with the admin's "labels print only at the
+// printer station" switch on, by whether the bridge IS the station) lives in
+// _lib/printRouting.js. The key rule: a print job is only ever handed to a
+// bridge that explicitly asked for it ('printer' or 'all'). Legacy bridges
+// (old code that predates printing) send no role at all, so they're kept away
+// from print jobs — which stops an un-updated Palmstreet machine from stealing
+// prints and rejecting them.
 
 // Try once to claim the oldest queued (or stale-running) job this bridge's role
 // is allowed to handle. Atomic via CAS: select candidate, then guarded UPDATE
 // on its prior status. If 0 rows return, another bridge raced us; treat as
 // "nothing claimed".
-async function tryClaim(user, role, brand) {
+async function tryClaim(user, scope, brand) {
   const staleCutoff = new Date(Date.now() - STALE_RUNNING_MS).toISOString();
-  let query = roleActionFilter(
+  let query = applyScope(
     supabase
       .from('bridge_jobs')
       .select('*')
       .or(`status.eq.queued,and(status.eq.running,claimedAt.lt.${staleCutoff})`),
-    role,
+    scope,
   );
   // Optional brand pin: a bridge launched with BRIDGE_BRAND only claims that
   // brand's jobs. Unset = claim every brand (the normal single-Mac setup).
@@ -171,11 +160,48 @@ async function tryClaim(user, role, brand) {
 const NEXT_LONG_POLL_MS = 9_000;
 const NEXT_POLL_INTERVAL_MS = 200;
 
+// The admin's "labels print only at the printer station" switch. Every bridge
+// reads it on every /next, so a warm instance keeps it for a few seconds
+// rather than adding a query per poll; a change takes effect within ~20 s
+// (this cache plus one 9 s poll already under way).
+const ROUTING_TTL_MS = 10_000;
+let routingCache = { at: 0, stationOnly: false };
+async function printStationOnly() {
+  if (Date.now() - routingCache.at < ROUTING_TTL_MS) return routingCache.stationOnly;
+  const { data, error } = await supabase
+    .from('app_settings').select('data').eq('id', PRINT_ROUTING_ID).maybeSingle();
+  if (error) {
+    // Keep the last value we saw rather than failing every bridge's poll.
+    console.warn('[bridge] print routing read failed:', error.message);
+    return routingCache.stationOnly;
+  }
+  routingCache = { at: Date.now(), stationOnly: stationOnlyFrom(data?.data) };
+  return routingCache.stationOnly;
+}
+
+// The printer station's check-in, shown next to the switch so an admin can see
+// it's up before turning the switch on (with nothing checking in as the
+// station, the switch would hold every label). At most one write per 30 s.
+const STATION_BEAT_MS = 30_000;
+let lastStationBeat = 0;
+async function stationHeartbeat() {
+  if (Date.now() - lastStationBeat < STATION_BEAT_MS) return;
+  lastStationBeat = Date.now();
+  const now = new Date().toISOString();
+  const { error } = await supabase
+    .from('app_settings')
+    .upsert({ id: PRINT_STATION_ID, data: { lastSeen: now }, updatedAt: now });
+  if (error) console.warn('[bridge] printer station heartbeat failed:', error.message);
+}
+
 async function next(req, res) {
   if (req.method !== 'GET') return methodNotAllowed(res, ['GET']);
   const user = await requireBridgeUser(req);
   const role = (req.query?.role || '').toString().toLowerCase();
   const brand = (req.query?.brand || '').toString().toLowerCase();
+  const station = isStationParam(req.query?.station);
+  const scope = claimScope({ role, station, stationOnly: await printStationOnly() });
+  if (station) await stationHeartbeat();
 
   // Heartbeat. /health reads this to decide if the bridge is online.
   // With long-poll, the bridge issues at most one request per ~9 s when
@@ -187,8 +213,14 @@ async function next(req, res) {
     .eq('id', user.id);
 
   const deadline = Date.now() + NEXT_LONG_POLL_MS;
+  // Nothing this bridge may take (a printer-only Mac while labels are kept at
+  // the station): hold the poll like an idle one instead of querying.
+  if (scope === 'none') {
+    await new Promise(r => setTimeout(r, NEXT_LONG_POLL_MS));
+    return res.status(200).json({ job: null });
+  }
   while (true) {
-    const claimed = await tryClaim(user, role, brand);
+    const claimed = await tryClaim(user, scope, brand);
     if (claimed) return res.status(200).json({ job: claimed });
     if (Date.now() >= deadline) return res.status(200).json({ job: null });
     await new Promise(r => setTimeout(r, NEXT_POLL_INTERVAL_MS));
