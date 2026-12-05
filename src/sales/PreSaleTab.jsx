@@ -10,6 +10,7 @@ import { exportPalmstreetCsv } from './palmstreetExport.js';
 import { SellerIntakeModal } from './SellerIntakeModal.jsx';
 import { BulkPhotoAssignModal } from './BulkPhotoAssignModal.jsx';
 import { LineupImportModal } from './LineupImportModal.jsx';
+import { playScanSound, primeScanSounds } from './scanSounds.js';
 
 // Pre Sale — stage individual inventory items into an upcoming sale event's
 // lineup by SKU (scan or type), fill in their Palmstreet listing details
@@ -248,6 +249,9 @@ export function PreSaleTab({
     setMsg({ type, text });
     if (type === 'error') showToast?.(text, 'error');
   };
+  // Quick add answers every scan by ear: a ding when the plant is staged
+  // (or already was), a buzz when it isn't — keep scanning without looking.
+  const cue = (ok) => { if (quickAdd) playScanSound(ok ? 'ok' : 'error'); };
 
   const staged = useMemo(() => {
     if (!saleId) return [];
@@ -417,13 +421,16 @@ export function PreSaleTab({
   };
 
   const addItem = async (it) => {
-    if (!saleId) { flash('error', 'Pick a sale event first'); return; }
+    // Unlock audio while still inside the click / Enter that got us here —
+    // the cue only plays after the save, which browsers don't count as one.
+    if (quickAdd) primeScanSounds();
+    if (!saleId) { flash('error', 'Pick a sale event first'); cue(false); return; }
     const elig = eligibleToAdd(it);
     if (!elig.ok) {
       if (elig.code === 'staged') {
         // In quick mode, re-scanning a staged item is a no-op cue; otherwise
         // reopen it to edit.
-        if (quickAdd) flash('ok', `${it.sku} already staged`);
+        if (quickAdd) { flash('ok', `${it.sku} already staged`); cue(true); }
         else { markAdded(it.id); flash('ok', `Editing ${it.sku}`); }
       } else if (elig.code === 'other-sale') {
         // Staged on another live — scanning it here means the operator wants
@@ -437,9 +444,10 @@ export function PreSaleTab({
         if (await assign(it, saleId, extra)) {
           markAdded(it.id, !quickAdd);
           flash('move', `Moved ${it.sku} here — was on ${otherName}`);
+          cue(true);
           if (quickAdd) setTimeout(() => scanRef.current?.focus(), 0);
-        }
-      } else flash('error', elig.reason);
+        } else cue(false);
+      } else { flash('error', elig.reason); cue(false); }
       return;
     }
     if (quickAdd) {
@@ -447,8 +455,9 @@ export function PreSaleTab({
       if (await assign(it, saleId, { listingPrice: QUICK_ADD_PRICE })) {
         markAdded(it.id, false);
         flash('ok', `Added ${it.sku} · $${QUICK_ADD_PRICE}`);
+        cue(true);
         setTimeout(() => scanRef.current?.focus(), 0);
-      }
+      } else cue(false);
     } else if (await assign(it, saleId)) {
       markAdded(it.id); flash('ok', `Added ${it.sku}`);
     }
@@ -457,8 +466,9 @@ export function PreSaleTab({
   const addBySku = async (raw) => {
     const code = (raw || '').trim();
     if (!code) return;
+    if (quickAdd) primeScanSounds();
     const found = items.find(i => i.sku?.toLowerCase() === code.toLowerCase());
-    if (!found) { flash('error', `No SKU "${code}" in inventory`); return; }
+    if (!found) { flash('error', `No SKU "${code}" in inventory`); cue(false); return; }
     await addItem(found);
   };
 
@@ -753,7 +763,10 @@ export function PreSaleTab({
             <input
               type="checkbox"
               checked={quickAdd}
-              onChange={(e) => setQuickAdd(e.target.checked)}
+              onChange={(e) => {
+                setQuickAdd(e.target.checked);
+                if (e.target.checked) primeScanSounds();
+              }}
               className="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500"
             />
             <span className="font-medium text-gray-700">Quick add</span>
@@ -762,7 +775,7 @@ export function PreSaleTab({
           <div className="flex items-center gap-3">
             <p className="text-[11px] text-gray-400">
               {quickAdd
-                ? <>Each scan stages instantly at <span className="font-medium text-gray-500">${QUICK_ADD_PRICE}</span> — keep scanning.</>
+                ? <>Each scan stages instantly at <span className="font-medium text-gray-500">${QUICK_ADD_PRICE}</span> — ding = staged, buzz = not. Keep scanning.</>
                 : <>Scan → edit price &amp; drop a photo → <span className="font-medium text-gray-500">Save details</span> → scan the next.</>}
             </p>
             <button
