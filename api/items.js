@@ -5,6 +5,7 @@ import { fetchWideById } from './_lib/fetchAll.js';
 import { feedSince, readItemFeed, itemHousekeeping } from './_lib/itemFeed.js';
 import { settleSyntheticSkus } from './_lib/syntheticSkus.js';
 import { isOpenLine, isLinkablePlant, linkPatches } from './_lib/linkLine.js';
+import { ACCLIMATE_FROM, acclimateScan } from './_lib/acclimate.js';
 import { poolStatus, poolSet, poolRenumber, poolSync, eventAssign, eventUnassign, mediaCleanup, followShopify } from './_lib/pool.js';
 import { retireShopifyListing } from './_lib/shopify.js';
 
@@ -332,15 +333,16 @@ async function renumberDuplicates(req, res, user, brandId) {
 }
 
 // ─── Acclimation ─────────────────────────────────────────────────────────────
-// TCs potted to recover: scanned into "acclimated" from the packing bench or
-// the admin's scan modal, listed on the Acclimation tab, marked available
-// again once grown. POST { action: 'acclimate', skus: [...], revert? } flips
+// Plants and TCs scanned into "acclimated" from the packing bench or the
+// admin's scan modal — potted TCs growing out, or plants the team is
+// gathering into a list — listed on the Acclimation tab, marked available
+// again when done. POST { action: 'acclimate', skus: [...], revert? } flips
 // every SKU of the active brand in one call (any brand member — the bench is
 // a team member) and reports per SKU, so a scanner session shows what
 // happened to each label. The profit-rate bump the admin's modal applies
 // comes from app_settings `acclimation:<brand>` ({ profitRate }, default 200)
-// so bench scans price the same way; the bump only ever raises.
-const ACCLIMATE_FROM = new Set(['available', 'listed']);
+// so bench scans price the same way; the bump only ever raises, and only for
+// TCs (plants keep their price) — see _lib/acclimate.js.
 const ACCLIMATE_MAX = 500;
 const ACCLIMATE_DEFAULT_RATE = 200;
 
@@ -425,12 +427,9 @@ async function acclimateItems(req, res, user, brandId) {
       results.push(upd?.length ? { sku, ok: true, item: upd[0] } : { sku, ok: false, error: 'changed under you', item });
       continue;
     }
-    if (item.status === 'acclimated') { results.push({ sku, ok: false, already: true, error: 'already in acclimation', item }); continue; }
-    if (item.type !== 'tc') { results.push({ sku, ok: false, error: 'not a TC', item }); continue; }
-    if (!ACCLIMATE_FROM.has(item.status)) { results.push({ sku, ok: false, error: `is ${item.status}`, item }); continue; }
-    const current = parseFloat(item.profitRate);
-    const patch = { status: 'acclimated', modifiedAt: now, modifiedBy: user.displayName };
-    if (!Number.isFinite(current) || current < rate) patch.profitRate = rate;
+    const scan = acclimateScan(item, rate);
+    if (scan.error) { results.push({ sku, ok: false, ...(scan.already ? { already: true } : {}), error: scan.error, item }); continue; }
+    const patch = { ...scan.patch, modifiedAt: now, modifiedBy: user.displayName };
     const { data: upd, error: uErr } = await supabase
       .from('inventory_items').update(patch)
       .eq('id', item.id).eq('brandId', brandId).in('status', [...ACCLIMATE_FROM]).select('id, sku, name, variety, type, status, "modifiedAt"');

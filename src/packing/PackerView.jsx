@@ -182,7 +182,7 @@ export function PackerView({ onLogout, onSwitchToStreamer }) {
   // labeled at the packing table. The list drives the landing banner; the
   // pane itself does its own detail fetching.
   const [receivingOpen, setReceivingOpen] = useState(false);
-  const [acclimationOpen, setAcclimationOpen] = useState(false);   // scan TCs into acclimation
+  const [acclimationOpen, setAcclimationOpen] = useState(false);   // scan plants / TCs into acclimation
   // Tagged with the brand the fetch belonged to: on a brand switch the chip
   // derives to empty instead of flashing the previous brand's count.
   const [incomingFetch, setIncomingFetch] = useState({ brand: null, list: [] });
@@ -1636,17 +1636,17 @@ export function PackerView({ onLogout, onSwitchToStreamer }) {
             onOpen={goToBox}
             header={(
               <div className="max-w-5xl mx-auto space-y-2 mb-3">
-                {/* Acclimation — scan TCs into acclimation. Always offered:
+                {/* Acclimation — scan plants or TCs into acclimation. Always offered:
                     it isn't tied to any order or box. */}
                 <button
                   type="button"
                   onClick={() => { setSweepOpen(false); setStationOpen(false); setReceivingOpen(false); setAcclimationOpen(true); }}
-                  title="Scan TCs into acclimation"
+                  title="Scan plants or TCs into acclimation"
                   className="w-full rounded-xl border-2 border-fuchsia-300 bg-fuchsia-50 hover:border-fuchsia-400 px-3 py-2 flex items-center gap-2 transition active:scale-[0.99]"
                 >
                   <Sprout className="w-5 h-5 text-fuchsia-700 shrink-0" />
                   <span className="min-w-0 truncate text-sm font-bold text-fuchsia-900">
-                    Acclimation<span className="hidden min-[480px]:inline"> — scan TCs into acclimation</span>
+                    Acclimation<span className="hidden min-[480px]:inline"> — scan plants or TCs into acclimation</span>
                   </span>
                   <span className="ml-auto shrink-0 text-sm font-bold tabular-nums text-fuchsia-800">
                     {items.filter(i => i.status === 'acclimated').length} in
