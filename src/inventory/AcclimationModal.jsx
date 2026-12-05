@@ -3,14 +3,15 @@ import {
   X, Sprout, ScanLine, AlertTriangle, Check, Info,
 } from 'lucide-react';
 
-// Statuses where transitioning a TC to acclimated still makes sense.
+// Statuses where moving a plant or TC to acclimated still makes sense.
 // Anything outside this set produces a row with an error badge instead.
 const ALLOWED_FROM = new Set(['available', 'listed']);
 
-// Acclimation Mode — scan TC SKUs and flip them to "acclimated" in
-// bulk. Mirrors LiveScanModal but the work happens server-side via
+// Acclimation Mode — scan plant and TC SKUs and flip them to "acclimated"
+// in bulk. Mirrors LiveScanModal but the work happens server-side via
 // the existing onStatusChange handler in App.jsx (which also does the
-// sticky profit-rate bump). No bridge / queue.
+// sticky profit-rate bump — TCs only; plants keep their price). No
+// bridge / queue.
 export function AcclimationModal({ items, acclimatedRate, onStatusChange, onClose }) {
   const itemsBySku = useMemo(() => {
     const m = new Map();
@@ -39,10 +40,6 @@ export function AcclimationModal({ items, acclimatedRate, onStatusChange, onClos
       setEntries(prev => [{ ...baseRow, state: 'error', message: 'SKU not found' }, ...prev].slice(0, 50));
       return;
     }
-    if (item.type !== 'tc') {
-      setEntries(prev => [{ ...baseRow, name: item.name, variety: item.variety, state: 'error', message: 'Not a TC' }, ...prev].slice(0, 50));
-      return;
-    }
     if (item.status === 'acclimated') {
       setEntries(prev => [{ ...baseRow, name: item.name, variety: item.variety, state: 'skipped', message: 'Already acclimated' }, ...prev].slice(0, 50));
       return;
@@ -53,16 +50,19 @@ export function AcclimationModal({ items, acclimatedRate, onStatusChange, onClos
     }
 
     // Compute display values for the new rate. Mirrors the bump rule in
-    // App.jsx#onStatusChange — profit rate only goes up, never down.
+    // App.jsx#changeItemStatus — TCs only, profit rate only goes up.
+    // Plants show no rate: their price doesn't change.
+    const isTc = item.type === 'tc';
     const previousRate = parseFloat(item.profitRate);
-    const newRate = (!Number.isFinite(previousRate) || previousRate < acclimatedRate)
-      ? acclimatedRate
+    const newRate = !isTc ? null
+      : (!Number.isFinite(previousRate) || previousRate < acclimatedRate) ? acclimatedRate
       : previousRate;
 
     setEntries(prev => [{
       ...baseRow,
       name: item.name,
       variety: item.variety,
+      type: item.type,
       previousRate: Number.isFinite(previousRate) ? previousRate : null,
       newRate,
       state: 'acclimated',
@@ -91,11 +91,11 @@ export function AcclimationModal({ items, acclimatedRate, onStatusChange, onClos
               <h3 className="font-semibold text-gray-900 text-lg flex items-center gap-2">
                 Acclimation Mode
                 <span className="inline-flex items-center text-[11px] font-medium px-2 py-0.5 rounded-full bg-fuchsia-100 text-fuchsia-800">
-                  bumps to {acclimatedRate}%
+                  TCs bump to {acclimatedRate}%
                 </span>
               </h3>
               <p className="text-xs text-gray-500 mt-0.5">
-                Scan TC SKUs to flip them to <strong>Acclimated</strong>. Profit rate is bumped automatically.
+                Scan plant or TC SKUs to flip them to <strong>Acclimated</strong>. A TC's profit rate is bumped automatically; plants keep their price.
               </p>
             </div>
           </div>
@@ -113,7 +113,7 @@ export function AcclimationModal({ items, acclimatedRate, onStatusChange, onClos
                 type="text"
                 value={scanInput}
                 onChange={(e) => setScanInput(e.target.value)}
-                placeholder="Scan a TC SKU…"
+                placeholder="Scan a plant or TC SKU…"
                 autoComplete="off"
                 spellCheck={false}
                 className="w-full pl-12 pr-4 py-4 text-lg font-mono tabular-nums border-2 border-fuchsia-300 bg-fuchsia-50/40 rounded-xl focus:outline-none focus:ring-2 focus:ring-fuchsia-500 focus:border-fuchsia-500"
@@ -149,7 +149,7 @@ export function AcclimationModal({ items, acclimatedRate, onStatusChange, onClos
 }
 
 function EntryRow({ entry }) {
-  const { sku, name, variety, previousRate, newRate, state, message } = entry;
+  const { sku, name, variety, type, previousRate, newRate, state, message } = entry;
   return (
     <div className="flex items-center gap-3 px-3 py-2.5">
       <div className="min-w-0 flex-1">
@@ -158,6 +158,7 @@ function EntryRow({ entry }) {
         </div>
         <div className="text-xs text-gray-500 flex items-center gap-1.5">
           <span className="font-mono">{sku}</span>
+          {type && <span>· {type === 'tc' ? 'TC' : type === 'plant' ? 'Plant' : type}</span>}
           {variety && <span>· {variety}</span>}
         </div>
       </div>

@@ -1035,12 +1035,13 @@ function StaffOrAdminInventory() {
 
   // Status change from the inventory row or the Acclimation tab. Marking a
   // TC "acclimated" bumps its profit rate to the acclimated rate — sticky:
-  // only ever raised, an existing higher rate wins.
+  // only ever raised, an existing higher rate wins. Plants go into
+  // acclimation too (to gather a list) but keep their price.
   const changeItemStatus = (id, status) => {
     const updates = { status };
     if (status === 'sold') updates.soldAt = new Date().toISOString();
-    if (status === 'acclimated') {
-      const item = items.find(i => i.id === id);
+    const item = status === 'acclimated' ? items.find(i => i.id === id) : null;
+    if (item?.type === 'tc') {
       const current = parseFloat(item?.profitRate);
       if (!Number.isFinite(current) || current < acclimatedRate) updates.profitRate = acclimatedRate;
     }

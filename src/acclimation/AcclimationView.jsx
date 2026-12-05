@@ -3,8 +3,8 @@ import { Search, Download, Sprout, ScanLine, CheckSquare, Square, MinusSquare, C
 import { api } from '../api.js';
 import { AcclimationModal } from '../inventory/AcclimationModal.jsx';
 
-// Acclimation tab: every plant currently in acclimation (TCs scanned in at
-// the bench or with the scan modal here), newest first, with search, an
+// Acclimation tab: every plant currently in acclimation (plants and TCs
+// scanned in at the bench or with the scan modal here), newest first, with search, an
 // XLS export of name + SKU, and "Mark available" for the ones that have
 // grown out. Reads the app's item list; writes go through onStatusChange
 // (the same sticky-rate path the inventory uses).
@@ -176,6 +176,7 @@ export function AcclimationView({ items, acclimatedRate, onStatusChange, onItems
               <th className="px-3 py-2 w-8"><button type="button" onClick={toggleAll} aria-label={allShownSelected ? 'Clear selection' : 'Select all'} title={allShownSelected ? 'Clear selection' : 'Select all shown'} className="text-gray-500 hover:text-gray-900">{allShownSelected ? <CheckSquare className="w-4 h-4 text-fuchsia-700" /> : selectedShown.length ? <MinusSquare className="w-4 h-4 text-fuchsia-700" /> : <Square className="w-4 h-4" />}</button></th>
               <th className="px-3 py-2 font-semibold">Name</th>
               <th className="px-3 py-2 font-semibold">SKU</th>
+              <th className="px-3 py-2 font-semibold">Type</th>
               <th className="px-3 py-2 font-semibold">Variety</th>
               <th className="px-3 py-2 font-semibold">Since</th>
               <th className="px-3 py-2 font-semibold">By</th>
@@ -190,13 +191,14 @@ export function AcclimationView({ items, acclimatedRate, onStatusChange, onItems
                 </td>
                 <td className="px-3 py-2 font-medium text-gray-900">{i.name}</td>
                 <td className="px-3 py-2 font-mono text-xs text-gray-700">{i.sku}</td>
+                <td className="px-3 py-2 text-gray-600">{i.type === 'tc' ? 'TC' : i.type === 'plant' ? 'Plant' : i.type || ''}</td>
                 <td className="px-3 py-2 text-gray-600">{i.variety}</td>
                 <td className="px-3 py-2 text-gray-600 whitespace-nowrap">{when(i.modifiedAt || i.createdAt)}</td>
                 <td className="px-3 py-2 text-gray-600">{i.modifiedBy || ''}</td>
               </tr>
             ))}
             {shown.length === 0 && (
-              <tr><td colSpan={6} className="px-3 py-8 text-center text-gray-500">{all.length ? `Nothing matches "${q}".` : 'Nothing in acclimation. Scan TCs at the bench, or use Scan to acclimate here.'}</td></tr>
+              <tr><td colSpan={7} className="px-3 py-8 text-center text-gray-500">{all.length ? `Nothing matches "${q}".` : 'Nothing in acclimation. Scan plants or TCs at the bench, or use Scan to acclimate here.'}</td></tr>
             )}
           </tbody>
         </table>

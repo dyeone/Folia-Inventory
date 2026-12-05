@@ -3,11 +3,14 @@ import { ChevronLeft, Sprout, ScanLine, Check, AlertTriangle, Undo2, Loader2 } f
 import { api } from '../api.js';
 import { normalizeSku } from '../labels/boxCode.js';
 
-// Acclimation at the packing bench: scan each TC's label and it goes into
-// "acclimated" (items action=acclimate). The list shows this session's
+// Acclimation at the packing bench: scan each plant's or TC's label and it
+// goes into "acclimated" (items action=acclimate) — TCs get the acclimation
+// profit-rate bump, plants keep their price. The list shows this session's
 // scans newest first — done, already in, or why not — with Undo per row.
 // Same HID-scanner conventions as the other bench scanners: the input
 // keeps focus, Enter submits, a SKU-shaped value submits by itself.
+
+const typeLabel = (t) => (t === 'tc' ? 'TC' : t === 'plant' ? 'Plant' : t);
 
 export function AcclimationPane({ onClose, showToast, totalAcclimated, onChanged }) {
   const [scanInput, setScanInput] = useState('');
@@ -32,6 +35,7 @@ export function AcclimationPane({ onClose, showToast, totalAcclimated, onChanged
         state: res?.ok ? 'done' : res?.already ? 'already' : 'error',
         name: res?.item?.name || '',
         variety: res?.item?.variety || '',
+        type: res?.item?.type || '',
         message: res?.ok ? 'in acclimation' : res?.error || 'failed',
       } : e)));
       if (res?.ok) onChanged?.();
@@ -80,7 +84,7 @@ export function AcclimationPane({ onClose, showToast, totalAcclimated, onChanged
           <Sprout className="w-6 h-6 text-fuchsia-700 shrink-0" />
           <div className="flex-1 min-w-0">
             <h2 className="text-base font-bold text-fuchsia-900 truncate">Acclimation</h2>
-            <p className="text-xs text-fuchsia-800">Scan each TC's label to put it into acclimation · {totalAcclimated} in acclimation now · {done} scanned this session</p>
+            <p className="text-xs text-fuchsia-800">Scan each plant or TC to put it into acclimation · {totalAcclimated} in acclimation now · {done} scanned this session</p>
           </div>
         </div>
       </div>
@@ -104,7 +108,7 @@ export function AcclimationPane({ onClose, showToast, totalAcclimated, onChanged
           {entries.length === 0 ? (
             <div className="text-center text-gray-500 py-10">
               <Sprout className="w-10 h-10 mx-auto mb-2 text-fuchsia-300" />
-              Scan the first TC. Each scan moves that plant into acclimation; the admin's Acclimation tab lists them all.
+              Scan the first plant or TC. Each scan moves it into acclimation; the admin's Acclimation tab lists them all. TCs get the acclimation price bump; plants keep their price.
             </div>
           ) : (
             <div className="space-y-2">
@@ -118,7 +122,7 @@ export function AcclimationPane({ onClose, showToast, totalAcclimated, onChanged
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="font-mono font-bold text-gray-900">{e.sku}{e.name ? <span className="font-sans font-medium text-gray-700"> · {e.name}</span> : ''}</div>
-                    <div className="text-xs text-gray-600">{e.variety ? `${e.variety} · ` : ''}{e.message || '…'}</div>
+                    <div className="text-xs text-gray-600">{e.type ? `${typeLabel(e.type)} · ` : ''}{e.variety ? `${e.variety} · ` : ''}{e.message || '…'}</div>
                   </div>
                   {e.state === 'done' && (
                     <button type="button" onClick={() => undo(e)} className="shrink-0 inline-flex items-center gap-1 text-xs font-semibold text-gray-700 border border-gray-300 bg-white rounded-lg px-2.5 py-1.5 hover:bg-gray-50"><Undo2 className="w-3.5 h-3.5" /> Undo</button>

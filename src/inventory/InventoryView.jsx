@@ -322,7 +322,7 @@ export function InventoryView({ items: filteredItems, allItems, sales, varieties
           ) : (
             <button
               onClick={() => setShowAcclimation(true)}
-              title="Scan TC SKUs in bulk to mark them Acclimated"
+              title="Scan plant or TC SKUs in bulk to mark them Acclimated"
               className="flex items-center gap-1.5 px-3 py-2 text-sm text-fuchsia-700 border border-fuchsia-300 bg-fuchsia-50 rounded-lg hover:bg-fuchsia-100"
             >
               <Sprout className="w-4 h-4" /> Acclimation Mode
@@ -682,7 +682,7 @@ export function InventoryView({ items: filteredItems, allItems, sales, varieties
                     >
                       <option value="available">Available</option>
                       <option value="listed">Listed</option>
-                      {item.type === 'tc' && <option value="acclimated">Acclimated</option>}
+                      <option value="acclimated">Acclimated</option>
                       <option value="consigned">On Consignment</option>
                       <option value="sold">Sold</option>
                       <option value="shipped">Shipped</option>
@@ -875,7 +875,7 @@ export function InventoryView({ items: filteredItems, allItems, sales, varieties
                           >
                             <option value="available">Available</option>
                             <option value="listed">Listed</option>
-                            {item.type === 'tc' && <option value="acclimated">Acclimated</option>}
+                            <option value="acclimated">Acclimated</option>
                             <option value="consigned">On Consignment</option>
                             <option value="sold">Sold</option>
                             <option value="shipped">Shipped</option>
