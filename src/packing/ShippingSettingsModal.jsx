@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { X, Save, Truck, MapPin, Package, AlertCircle, FlaskConical, Ruler, Plus, Trash2, GripVertical } from 'lucide-react';
+import { X, Save, Truck, MapPin, Package, AlertCircle, FlaskConical, Ruler, Plus, Trash2, GripVertical, Printer } from 'lucide-react';
 import { api } from '../api.js';
 
 // Stable id for a new box-size preset. crypto.randomUUID is available in
@@ -43,6 +43,23 @@ const EMPTY = {
   testMode: true,
 };
 
+// "Labels print only at the printer station" lives in its own row
+// (app_settings 'print_routing'), read by /api/bridge on every bridge poll; the
+// station's last check-in is 'print_station'. See api/_lib/printRouting.js.
+const ROUTING_ID = 'print_routing';
+const STATION_ID = 'print_station';
+// The station checks in about every 30 s while it runs.
+const STATION_FRESH_MS = 2 * 60_000;
+
+// "just now" / "3 min ago" / "2 h ago" for the station's last check-in.
+function agoText(ms) {
+  const min = Math.floor(ms / 60_000);
+  if (min < 1) return 'just now';
+  if (min < 60) return `${min} min ago`;
+  const h = Math.floor(min / 60);
+  return h < 48 ? `${h} h ago` : `${Math.floor(h / 24)} days ago`;
+}
+
 export function ShippingSettingsModal({ onClose, onSaved }) {
   const [data, setData] = useState(EMPTY);
   const [loading, setLoading] = useState(true);
@@ -54,9 +71,19 @@ export function ShippingSettingsModal({ onClose, onSaved }) {
   // one of the text inputs. Native HTML5 DnD, matching PhotoGallery.
   const [draggingId, setDraggingId] = useState(null);
   const [dragHandleId, setDragHandleId] = useState(null);
+  // Printer-station switch: what's saved, what's toggled here, and whether the
+  // station is checking in (null = never seen). routing stays null if it
+  // couldn't load, so Save never overwrites a value it didn't read.
+  const [routing, setRouting] = useState(null); // { saved, value } | null
+  const [station, setStation] = useState({ up: false, ago: null });
 
   useEffect(() => {
     (async () => {
+      // Fetched alongside the shipping row; a failure only hides the switch.
+      const printerRows = Promise.all([
+        api.getSettings(ROUTING_ID).catch(() => null),
+        api.getSettings(STATION_ID).catch(() => null),
+      ]);
       try {
         const row = await api.getSettings('shipping');
         setData({ ...EMPTY, ...(row?.data || {}),
@@ -71,6 +98,14 @@ export function ShippingSettingsModal({ onClose, onSaved }) {
       } catch (e) {
         setErr(e.message || 'Failed to load settings');
       }
+      const [routingRow, stationRow] = await printerRows;
+      if (routingRow) {
+        const on = routingRow.data?.stationOnly === true;
+        setRouting({ saved: on, value: on });
+      }
+      const seen = Date.parse(stationRow?.data?.lastSeen || '');
+      const age = Number.isNaN(seen) ? null : Math.max(0, Date.now() - seen);
+      setStation({ up: age != null && age < STATION_FRESH_MS, ago: age == null ? null : agoText(age) });
       setLoading(false);
     })();
   }, []);
@@ -126,6 +161,9 @@ export function ShippingSettingsModal({ onClose, onSaved }) {
         }))
         .filter(b => b.name && b.length > 0 && b.width > 0 && b.height > 0);
       await api.putSettings('shipping', { ...data, boxSizes });
+      if (routing && routing.value !== routing.saved) {
+        await api.putSettings(ROUTING_ID, { stationOnly: routing.value });
+      }
       onSaved?.();
       onClose();
     } catch (e) {
@@ -178,6 +216,14 @@ export function ShippingSettingsModal({ onClose, onSaved }) {
                   </div>
                 </label>
               </div>
+
+              {routing && (
+                <StationOnlySwitch
+                  on={routing.value}
+                  station={station}
+                  onChange={(value) => setRouting(r => ({ ...r, value }))}
+                />
+              )}
 
               <Section icon={MapPin} title="Ship-from address" subtitle="Printed as the From on every label">
                 <div className="grid sm:grid-cols-2 gap-3">
@@ -324,6 +370,49 @@ export function ShippingSettingsModal({ onClose, onSaved }) {
         </div>
       </div>
     </div>
+  );
+}
+
+// Labels print only at the printer station (the Raspberry Pi). Off, a Mac whose
+// bridge is set to Printer or Everything can take a label too — and print it on
+// a printer nobody is standing at. Turning it on needs the station checking in,
+// or every label would wait with nowhere to print.
+function StationOnlySwitch({ on, station, onChange }) {
+  const blocked = !on && !station.up;
+  const seen = station.ago ? `checked in ${station.ago}` : 'has never checked in';
+  return (
+    <Section icon={Printer} title="Label printers">
+      <button
+        type="button"
+        onClick={() => !blocked && onChange(!on)}
+        disabled={blocked}
+        aria-pressed={on}
+        className={`w-full text-left rounded-xl border p-3 flex items-start gap-3 transition ${
+          on ? 'bg-emerald-50 border-emerald-200' : 'bg-white border-gray-200 hover:border-gray-300'
+        } disabled:opacity-60 disabled:cursor-not-allowed`}
+      >
+        <span className="flex-1 min-w-0">
+          <span className="block font-medium text-sm text-gray-900">
+            {on ? 'Labels print only at the printer station' : 'Any printing bridge can print labels'}
+          </span>
+          <span className="block text-xs text-gray-600 mt-0.5">
+            {on
+              ? 'Every label goes to the Raspberry Pi printer station. Macs never get one, whatever their bridge is set to.'
+              : 'A Mac whose bridge is set to Printer or Everything can take a label too, and print it on its own printer.'}
+          </span>
+          <span className={`block text-xs mt-1.5 ${station.up ? 'text-emerald-700' : 'text-amber-700'}`}>
+            {station.up
+              ? `Printer station ${seen}.`
+              : on
+                ? `The printer station ${seen}, so labels are waiting for it. Turn this off to let a Mac print them.`
+                : `The printer station ${seen}. Turn it on before switching this on, or every label would wait.`}
+          </span>
+        </span>
+        <span className={`shrink-0 mt-0.5 w-10 h-5 rounded-full relative transition ${on ? 'bg-emerald-500' : 'bg-gray-300'}`}>
+          <span className={`absolute top-0.5 left-0.5 w-4 h-4 bg-white rounded-full transition ${on ? 'translate-x-5' : ''}`} />
+        </span>
+      </button>
+    </Section>
   );
 }
 

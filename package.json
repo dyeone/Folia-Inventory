@@ -11,7 +11,7 @@
     "test:sales": "node --test src/sales/scanSounds.test.js",
     "test:shopify": "node --experimental-test-module-mocks --test api/_lib/shopify.test.js api/_lib/shopifyMatch.test.js api/_lib/shopifyCron.test.js",
     "test:items": "node --experimental-test-module-mocks --test api/_lib/itemFeed.test.js src/itemCache.test.js",
-    "test:bridge": "node --test mac-app/bridge/tspl.test.js mac-app/bridge/parse-live.test.js mac-app/legacy-migrate.test.js mac-app/installer.test.js",
+    "test:bridge": "node --experimental-test-module-mocks --test mac-app/bridge/tspl.test.js mac-app/bridge/parse-live.test.js mac-app/bridge/station.test.js mac-app/legacy-migrate.test.js mac-app/installer.test.js api/_lib/printRouting.test.js",
     "preview": "vite preview"
   },
   "dependencies": {

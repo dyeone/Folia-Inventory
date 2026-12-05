@@ -38,6 +38,11 @@ driver sends (`mac-app/bridge/tspl.js`). The CUPS queues on the Pi are raw.
 
    Otherwise a Mac keeps taking print jobs for printers that are no longer
    plugged into it, and those labels never print.
+5. **Keep labels at the Pi for good:** in theBAE (as an admin), open your
+   name menu at the top right → **Shipping Settings** → **Label printers** →
+   turn on *Labels print only at the printer station* → Save. From then on the server gives labels to the Pi alone; a
+   Mac never gets one, whatever its role is set to. (The switch only turns on
+   while the Pi is checking in — it shows when the Pi last did.)
 
 Nothing changes on the iPads — they keep printing to **Shipping desk
 printers**.
@@ -52,6 +57,7 @@ printers**.
 | Test labels | `sudo thebae-printers --test` |
 | Restart the bridge | `sudo systemctl restart thebae-bridge` |
 | Darkness (0–15, shipping default 2) | edit `SHIPPING_DENSITY` / `LABEL_DENSITY` in `/etc/thebae-bridge/bridge.env`, then restart |
+| Pi down for a while, print from a Mac | turn *Labels print only at the printer station* off (Shipping Settings), set that Mac's role to Printer or Everything |
 
 The bridge starts at boot, restarts itself if it stops, and pulls the latest
 code from GitHub every time it starts (and nightly at 4:30).
